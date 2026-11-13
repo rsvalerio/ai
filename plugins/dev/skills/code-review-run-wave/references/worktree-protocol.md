@@ -40,6 +40,18 @@ that dies, even by `SIGKILL`, releases its lock with it, so no lock can outlive 
 holder. `ops lock status` shows each holder's PID, worktree, command, age and
 whether it is still alive.
 
+**The merge lock guards the landing branch's HEAD.** Every commit that lands on the
+landing branch is made under `code-review-merge`: a wave's fast-forward
+([Merging](#merging)) and every `chore(backlog)` bookkeeping commit
+([Task files are shared mutable state](#task-files-are-shared-mutable-state)) alike.
+Nothing else moves that HEAD while waves are in flight. Between a wave's locked rebase and
+its `--ff-only`, the branch therefore cannot move, and a full integration verify is never
+thrown away because of a bookkeeping commit.
+
+The backlog lock guards the main checkout's shared index for `ops backlog commit`. It is
+only ever taken *inside* the merge lock, never on its own and never the other way round.
+That fixed order (merge, then backlog) is what keeps the two from deadlocking.
+
 **Requires ops 0.74.0 or newer.** Check `ops --version` before claiming anything.
 
 The worktree must be a **sibling** of the repository, never a subdirectory of it.
@@ -107,9 +119,10 @@ are its own: its parent, its members, and any `Triage` task it filed. Name those
 to `ops backlog commit`, which resolves each id to its file:
 
 ```bash
-ops lock code-review-backlog --timeout 600 -- \
-  ops backlog commit <waveTaskId> <memberId>... <filedTriageId>... \
-    -m "chore(backlog): close code-review wave <N>"
+ops lock code-review-merge --timeout 3600 -- \
+  ops lock code-review-backlog --timeout 600 -- \
+    ops backlog commit <waveTaskId> <memberId>... <filedTriageId>... \
+      -m "chore(backlog): close code-review wave <N>"
 ```
 
 `ops backlog commit` does the three things the bookkeeping step exists for:
@@ -125,11 +138,19 @@ ops lock code-review-backlog --timeout 600 -- \
   against what the wave actually did, and say so in the report rather than committing
   nothing in silence.
 
-The backlog lock around it keeps two waves' bookkeeping from interleaving in the one
-shared index: without it, another wave's staged files can make this commit refuse. The
-lock is held only for that one command, never across the member-fix phase. It is a
-distinct lock from the merge lock, and no runner holds both at once: bookkeeping happens
-after the wave has landed.
+Two locks wrap the command, and each has its own job:
+
+- **The merge lock** is there because the commit moves the landing branch's HEAD.
+  Without it, the commit can land while another wave is inside its locked rebase →
+  verify → `--ff-only`. That wave's fast-forward is then refused, and its full
+  integration verify is wasted.
+- **The backlog lock**, inside it, keeps two waves' bookkeeping from interleaving in the
+  one shared index. Without it, another wave's staged files can make this commit refuse.
+
+Both locks are held only for that one command, never across the member-fix phase.
+Bookkeeping happens after the wave has landed, so the runner's own merge-lock command has
+already exited. The merge lock's longer timeout is because the lock may be held by
+another wave's integration verify, which runs for minutes.
 
 Other waves' modified task files are left unstaged in the working tree on purpose. They
 are not yours to commit, and their own runners will.
@@ -162,7 +183,7 @@ through unchanged. A non-zero exit means nothing landed:
 |------|---------|------------------------------|
 | 3 | The rebase conflicted and was aborted | [Handling a Rebase Conflict](#handling-a-rebase-conflict), then run the locked command again |
 | other, during `ops verify` | Integration verify failed | Fix it on the wave branch, rerun pre-merge `ops verify`, then run the locked command again |
-| other, from `git merge --ff-only` | The landing branch moved under you | Run the locked command again: its rebase picks up the new base |
+| other, from `git merge --ff-only` | The landing branch moved under you. Under this protocol only a commit made outside the merge lock can do that; find it (`git log` on the landing branch) and report it | Run the locked command again: its rebase picks up the new base |
 | 1, with `ops: error: timed out after …s waiting for lock code-review-merge, held by pid …` | Another wave held the lock for the whole `--timeout`. The command never ran | `ops lock status`. A live holder is a merge in progress, so wait and retry. A dead one reports stale: `ops lock break code-review-merge`, then retry |
 
 Doing the fixing *outside* the lock is deliberate: a runner thinking through a
@@ -321,6 +342,8 @@ problem to brute-force.
 3. All `ops backlog` commands from the main checkout; all code edits in the worktree.
 4. The merge lock is held across rebase → integration verify → merge, as one
    `ops lock` command, and nothing else. Conflicts and failures are fixed outside it.
+   It guards the landing branch's HEAD: every commit onto the landing branch, bookkeeping
+   included, is made under it. The backlog lock is taken only inside it.
 5. A wave closes `Done` only when every member is `Done` **and** the merge landed.
 6. Never `--force` a worktree removal or `-D` a wave branch to clear an obstacle.
 7. A failed wave never blocks another wave — it parks and the others carry on.

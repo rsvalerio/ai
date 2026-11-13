@@ -336,7 +336,7 @@ other wave waits on your thinking, then run the locked command again:
 - **Integration `ops verify` failed**: fix it in the worktree, rerun pre-merge
   `ops verify`, and **commit** the fix on the wave branch (Step 5): the locked command
   rebases, and a rebase refuses a dirty worktree. This is a normal outcome.
-- **`--ff-only` refused**: another wave landed first; never fall back to a merge commit.
+- **`--ff-only` refused**: something bypassed the lock; report it.
 - **`timed out … waiting for lock`**: `ops lock status`; wait for a live holder,
   `ops lock break code-review-merge` a stale one.
 
@@ -352,12 +352,13 @@ git branch -d code-review/<waveTaskId>
 ```
 
 Then commit the backlog task-file changes as their own `chore(backlog)` commit on the
-landing branch, **naming only this wave's own tasks, under the backlog lock**:
+landing branch, **naming only this wave's tasks, under both locks**:
 
 ```bash
-ops lock code-review-backlog --timeout 600 -- \
-  ops backlog commit <waveTaskId> <memberId>... <filedTriageId>... \
-    -m "chore(backlog): close code-review wave <N>"
+ops lock code-review-merge --timeout 3600 -- \
+  ops lock code-review-backlog --timeout 600 -- \
+    ops backlog commit <waveTaskId> <memberId>... <filedTriageId>... \
+      -m "chore(backlog): close code-review wave <N>"
 ```
 
 It commits only the listed tasks' changed files, and refuses an empty commit or any

@@ -170,7 +170,8 @@ must state which waves landed and which parked.
 Then commit whatever backlog task-file changes are *left* in the main checkout as one
 `chore(backlog)` commit — it rides the PR, so task-status flips are reviewed alongside
 the code they describe. Each runner commits its own wave's task files with
-`ops backlog commit`, serialized under the `code-review-backlog` lock
+`ops backlog commit`, serialized under the `code-review-merge` lock with the
+`code-review-backlog` lock inside it
 (see "Task files are shared mutable state" in
 `skills/code-review-run-wave/references/worktree-protocol.md`),
 so by now this should be a sweep of the remainder — a parked wave's notes, edits you made
