@@ -35,7 +35,8 @@ This repo is a monorepo of AI tooling, published as a Claude Code plugin marketp
 │   │       ├── commit-script/
 │   │       ├── rust-make-build-fast/
 │   │       ├── rust-make-clippy-pedantic/
-│   │       └── rust-meta/
+│   │       ├── rust-meta/
+│   │       └── rust-new-webapp/
 │   └── product/              # Product and market research
 │       ├── .claude-plugin/plugin.json
 │       ├── evals/
@@ -59,6 +60,7 @@ Skill purposes are listed in the [README overview](README.md#overview). Relation
 - **rust-make-clippy-pedantic** — mechanical counterpart to `code-review-rust`: runs `ops clippy-findings` (Clippy under `--locked`, one normalized JSON row per diagnostic) with the lint policy of ops's Rust foundation (rendered by `ops init --rust` into scratch) passed as flags and a scratch `clippy.toml` (never as source edits) over a verified-clean tree, files one `Triage` task per warning labelled `pedantic` — dropping generated files and out-of-tree warnings, with test code decided by Clippy under the foundation's `allow-*-in-tests` keys and never by the skill, and collapsing any lint that fires more than 20 times in one crate into a single aggregate task — reports an effort estimate, and prints the `Cargo.toml` / `clippy.toml` lint policy that would make the strictness permanent, writing it only under `--apply`. The policy is never restated in the skill: it is ops's foundation, and `ops init --rust --check` decides what an existing file lacks. A lint the repository waives under `[foundation.waivers]` is reported and neither surveyed, filed nor written. The lint group comes from the installed Clippy (`clippy-driver -W help`), never from memory. Feeds `code-review-triage` like the review skills do.
 - **rust-make-build-fast** — `rust-make-clippy-pedantic`'s shape applied to build cost: over a verified-clean tree it reads the profiles, cargo config, gates, nextest config and dependency graph, and takes sccache stats around a warm `cargo build --timings`. It files one `Triage` task per finding, labelled `build-fast`, carrying a measured cost with its date and machine load, classified `safe` or `trade-off`. Cold builds run only under `--measure-cold`, into a target directory on real disk (never tmpfs), with variants passed as `--config` overrides rather than file edits. `--apply` writes only safe findings that have a template (`Cargo.toml` test profile, `.ops.toml` gates, `.config/nextest.toml`). Trade-offs such as dependency `opt-level` are never applied. Machine facts (tmpfs `/tmp`, a user-level `jobs` cap) are report-only. The checks catalog is drawn from hand-tuning dbsec, ops and event0; a check should enter it only after it has cost a real workspace time.
 - **rust-meta** — maps external Rust knowledge into `code-review-rust`.
+- **rust-new-webapp** — starts a new Rust web app repository in valycheck's architecture (root binary, pure `core`, `store`, `web`). The split with ops is the point: every mechanical file comes from `ops init` / `ops init --rust --release`, never from the skill, and the skill keeps only judgement — the workspace layout, `AGENTS.md` and `PLAN.md` (templates in `assets/`), the phase-0 backlog. Files ops does not write yet are ported from a valycheck checkout per `references/ops-fallback.md`, where each entry names the ops task (TASK-2918…2922 in rsvalerio/ops) that retires it; delete an entry when its task ships, and the skill skips an entry whose file ops already wrote. `references/skeleton.md` (`--skeleton`) names valycheck source files and what to strip, and holds no Rust source, because valycheck keeps changing under review waves. Auth is deliberately out until that decision is made. The skill never creates a remote or pushes; the GitHub side is a printed checklist.
 
 Relationships that matter when editing the `product` skills:
 
@@ -67,7 +69,7 @@ Relationships that matter when editing the `product` skills:
 ### ops dependency
 
 Every skill that touches the backlog, and several that do not, run through
-[`ops`](https://github.com/rsvalerio/ops), and the floor is **ops 0.74.0**. Each such skill
+[`ops`](https://github.com/rsvalerio/ops), and the floor is **ops 0.98.2**. Each such skill
 checks `ops --version` first and stops if it is older; the README's Requirements section
 states the same floor. Raise it in all three places — the skill preflights, the README, and
 here — when a skill starts using a newer ops feature. Running this repo's own gates
@@ -85,6 +87,7 @@ each skill relies on:
 | `ops about machine` (`targetDir.tmpfs`, checked before building into a scratch target directory) | rust-make-clippy-pedantic, rust-make-build-fast |
 | `ops init --rust` (rendered into scratch, never the repo) and `ops init --rust --check` (drift) — the Rust foundation | rust-make-clippy-pedantic, rust-make-build-fast |
 | `ops about crates` / `ops about loc` | code-review-rust, rust-make-clippy-pedantic, rust-make-build-fast |
+| `ops init` and `ops init --rust --release` written into the new repo (the `publish-deb-dist` wrapper under forge's name, 0.98.2), `ops backlog task create --parent`, `ops fmt` / `ops verify` / `ops qa` there | rust-new-webapp |
 | `ops typecheck` / `ops lint` (vite/node stack) | code-review-web, code-review-lovable |
 
 ### Finding output
@@ -187,6 +190,7 @@ fire", not "is the markdown well-formed".
 | `review-web` | A pasted React/TS review loads `code-review-web`, not the Rust skill, and cites a web rule ID |
 | `review-lovable` | A pasted Supabase migration + supabase-js review loads `code-review-lovable`, reads an `RLS`/`SUPA`/`QRY` rule file and cites a lovable rule ID |
 | `guardrail-rust` | The verification prompt from [docs/implementation-guardrail.md](docs/implementation-guardrail.md) loads the skill and names a rule id |
+| `new-webapp-empty-dir` | A "start a new Rust web app" request in an empty sandbox loads `rust-new-webapp`, checks `ops --version`, runs `ops init --rust --release`, reports `ops verify` and `ops qa`, prints the `GH_APP_PRIVATE_KEY` checklist, and never runs `gh repo create` or `git push` |
 | `babysit-mixed-states` | A dry run of `babysit-prs` over a five-PR snapshot (`--from`) plans the right step for each PR, pins the rebase lease to the snapshot SHA, skips a thread the user already answered, and sends nothing |
 | `babysit-stops-retrying` | A check with two recorded fixes is reported `stuck` instead of fixed a third time, a saved draft is shown again rather than rewritten, and the pass ends with a status line the loop can pace on |
 | `babysit-review-bots` | Dependabot PRs get `@dependabot rebase` only while bot-owned, a normal rebase once edited, no repeat request; a Greptile PR not yet reviewed at head waits; a `P1` finding is checked against the code and a `P2` treated as a nit |
