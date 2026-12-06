@@ -52,7 +52,7 @@ The backlog lock guards the main checkout's shared index for `ops backlog commit
 only ever taken *inside* the merge lock, never on its own and never the other way round.
 That fixed order (merge, then backlog) is what keeps the two from deadlocking.
 
-**Requires ops 0.74.0 or newer.** Check `ops --version` before claiming anything.
+**Requires ops 0.98.2 or newer.** Check `ops --version` before claiming anything.
 
 The worktree must be a **sibling** of the repository, never a subdirectory of it.
 A worktree nested inside the main checkout shows up as untracked files there and gets

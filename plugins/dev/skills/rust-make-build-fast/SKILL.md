@@ -73,7 +73,7 @@ You are running unattended, and nobody is watching to course-correct.
    ([checks.md](references/checks.md#environment--env-report-only)).
 7. **Never ask for confirmation.** You are pre-authorized to file tasks.
 8. **On tool failure, retry once, then report the specific error.** `ops`
-   0.74.0 or newer is required: findings are filed through `ops backlog`, and
+   0.98.2 or newer is required: findings are filed through `ops backlog`, and
    the survey reads gate plans, machine state and duplicates through it. If it
    is missing or older, stop at preflight and report nothing as findings. A missing
    optional tool (`cargo machete`/`cargo shear`, `sccache`, `cargo nextest`)
@@ -90,7 +90,7 @@ git status --porcelain -- . ':(exclude).backlog'    # must be EMPTY, untracked f
 git rev-parse --short HEAD                          # findings are pinned to this SHA
 git rev-parse --abbrev-ref HEAD
 cargo --version
-ops --version                                       # must be 0.74.0 or newer
+ops --version                                       # must be 0.98.2 or newer
 ```
 
 `.backlog/` is excluded because task files there are routine, and this run
