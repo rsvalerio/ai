@@ -4,7 +4,7 @@ title: 'New skill rust-new-webapp: start a Rust web app repo in valycheck''s arc
 status: Done
 assignee: []
 created_date: '2026-12-06 10:07'
-updated_date: '2026-12-06 10:25'
+updated_date: '2026-12-06 10:54'
 labels:
   - skill
   - rust-new-webapp
@@ -53,5 +53,7 @@ Reference: valycorp/valycheck at HEAD: `AGENTS.md`, `Cargo.toml`, `plans/PLAN.md
 Skill at plugins/dev/skills/rust-new-webapp (SKILL.md, references/workspace.md, ops-fallback.md, project-docs.md, github-checklist.md, assets/AGENTS.md, assets/PLAN.md). Fallback list covers ops TASK-2918 (.gitignore, trivy.yaml, .ops.toml house gates, mise ops pin, [profile.release]), TASK-2919 (ci.yml rust job), TASK-2920 (release.yml), TASK-2921 (Dockerfile, .dockerignore, docker.yml, publish-ghcr), TASK-2922 (packaging/deb, publish-deb-dist spec, ci deb job); an entry whose file ops already wrote is skipped and reported for deletion. Tested by generating demoapp into a scratch dir per the references against valycheck a7dd8f9-era HEAD: ops verify Done 10/10, ops qa Done 10/10, ops init --rust --release --check clean. Findings folded in: workspace must exist before ops init --rust (else [lints] not [workspace.lints]); mise.toml ops pin 0.77.0 must be raised for the house gates; deb-service-smoke needs reload: false; [profile.dev] left out (sccache/llvm-tools are per-repo build-cost decisions); backlog config is ops init's [backlog] table, so no backlog.config.yml. Eval case plugins/dev/evals/new-webapp-empty-dir added, not run here (it starts agents). ops floor raised to 0.98.2 across skills, README and AGENTS.md per the floor rule.
 
 Correction to the note above: the valycheck checkout ported from was at 9113653; 'a7dd8f9' was a typo.
+
+Follow-up from PR #47 review: [profile.dev] is now ported together with the sccache pin and [env] RUSTC_WRAPPER in mise.toml, llvm-tools in the rust components and the mise.toml:tools.rust.components waiver. Also fixed: ops init --rust writes clippy.toml msrv only when rust-version is set, so Step 2 now adds rust-version and re-runs ops init --rust --release --force (without it ops msrv in qa fails). Fresh scratch app: ops verify 10/10, ops qa 10/10, init --check matches with 1 waived, RUSTC_WRAPPER=sccache active, no strip warnings.
 
 <!-- SECTION:NOTES:END -->

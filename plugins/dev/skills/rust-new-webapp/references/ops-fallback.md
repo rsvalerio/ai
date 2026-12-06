@@ -39,8 +39,9 @@ block from the `# Pin every cargo gate` comment through `[extend.verify]`:
 legs, `release-lint`, `default-features`, `msrv-install`, `foundation-release`,
 `[extend.qa]` and `[extend.verify]`.
 
-Do not port `[foundation.waivers]`: each waiver is a decision valycheck made about its own
-code, and a new repo records its own when it makes one. Do not port `[output]` or
+Do not port `[foundation.waivers]` beyond the `llvm-tools` one the next entries need:
+each other waiver is a decision valycheck made about its own code, and a new repo records
+its own when it makes one. Do not port `[output]` or
 `[lint_actions]`: ops wrote both.
 
 ### `mise.toml` ops pin
@@ -53,13 +54,31 @@ Retired together with the `.ops.toml` entry.
 
 ### `Cargo.toml` profiles
 
-Source the root `Cargo.toml`. Port `[profile.release]` with its comments, after the
-tables ops added. Not `[profile.dist]`: ops wrote it.
+Source the root `Cargo.toml`. Port `[profile.release]` and `[profile.dev]` with their
+comments, after the tables ops added. Not `[profile.dist]`: ops wrote it.
 
-Not `[profile.dev]` either. valycheck's turns incremental and debuginfo off, which only
-pays with the sccache wrapper in its `mise.toml` `[env]` and needs the `llvm-tools`
-component it waives into its toolchain pin. Those are build-cost decisions for the new
-repo to make with measurements (the `rust-make-build-fast` skill), not defaults to copy.
+`[profile.dev]` (`opt-level = 0`, `debug = false`, `incremental = false`) is tuned for
+build cost and leans on the next entry: incremental is off so sccache can cache the
+workspace crates, and `debug = false` makes cargo strip with `rust-objcopy`, which needs
+`llvm-tools`. Port the two together, never one without the other.
+
+### `mise.toml` compiler cache and `llvm-tools`
+
+Source `mise.toml`. Three additions to the file ops wrote, each with valycheck's comment:
+
+- **sccache**: the `sccache` pin under `[tools]`, and `[env] RUSTC_WRAPPER =
+  "sccache"` with its comment on why the wrapper lives in mise's `[env]` and not in
+  `.cargo/config.toml` (ops `docs/foundation.md`, "Compiler cache: sccache"). Both are
+  keys the repo adds, so ops's check ignores them.
+- **`llvm-tools`**: append it to the `rust` pin's `components`, with valycheck's comment
+  on why `debug = false` needs it. This changes a value ops's check holds, so also port
+  the one matching waiver from valycheck's `.ops.toml`,
+  `"mise.toml:tools.rust.components"`, into a `[foundation.waivers]` table. It is the
+  only waiver ported: the others are valycheck's decisions about its own code.
+
+ops's foundation leaves the compiler cache to each repo, so if TASK-2918 decides
+`[profile.dev]` stays per-repo, this entry and the dev profile move into
+[workspace.md](workspace.md) as the skill's own choice instead of being deleted.
 
 ## ops TASK-2919 — CI workflow
 
@@ -147,9 +166,9 @@ the release and CI build the package from one spec. ops's check allows the added
 ### `.github/workflows/ci.yml`, the `deb` job
 
 Source the `deb` job of `.github/workflows/ci.yml`. Replace names, paths and the port.
-Keep `env: false` and `add_shims_to_path: false` on `mise-action`, but rewrite their
-comment where it says `mise.toml`'s `[env]` sets sccache: the new `mise.toml` has no
-`[env]` until the repo adds one.
+Keep `env: false` and `add_shims_to_path: false` on `mise-action` with their comment:
+the ported `mise.toml` `[env]` sets sccache, which a fresh runner's empty cache does not
+help.
 In `deb-service-smoke`, `paths` lists the env file and the state directory only;
 `health-url` is `http://127.0.0.1:<port>/healthz`; drop `setup` and `checks`, which
 configure and probe uptime monitors; `kept-on-upgrade` is the state directory. Add

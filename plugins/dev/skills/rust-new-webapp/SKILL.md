@@ -99,9 +99,15 @@ writes `[lints]`, which the members cannot inherit.
 ```bash
 ops init                     # .ops.toml (output, [backlog]) and .backlog/tasks/
 ops init --rust --release    # foundation + release config, see below
+# add rust-version = mise.toml's rust pin to [workspace.package] (workspace.md)
+ops init --rust --release --force   # re-render: clippy.toml gains msrv
 mise trust && mise install
 cargo generate-lockfile      # every gate runs --locked
 ```
+
+The second, forced render is not optional: `ops init --rust` writes `clippy.toml`'s
+`msrv` only when `rust-version` is already set, and `ops msrv` in `qa` fails without it.
+Nothing but ops output exists yet, so `--force` overwrites nothing of this run's.
 
 `ops init --rust --release` writes `clippy.toml`, `deny.toml`, `rustfmt.toml`,
 `.config/nextest.toml`, `mise.toml`, the `[workspace.lints]` policy, `cog.toml`,

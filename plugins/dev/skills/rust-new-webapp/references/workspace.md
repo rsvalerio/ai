@@ -48,8 +48,10 @@ Sections, in this order. ops appends its own tables in Step 2; never write those
 
 `rust-version`: right after `ops init --rust --release`, add
 `rust-version = "<rust pin>"` to `[workspace.package]`, the `rust` version in the
-`mise.toml` ops just wrote. The gate toolchain and the MSRV then start equal, and
-`ops msrv --install` in `qa` builds on that version.
+`mise.toml` ops just wrote, then run `ops init --rust --release --force` once so ops
+writes the matching `msrv` into `clippy.toml` (it writes it only when `rust-version` is
+set). The gate toolchain and the MSRV then start equal, and `ops msrv --install` in `qa`
+builds on that version.
 
 ## Member crates
 
@@ -75,4 +77,5 @@ line, so the test holds after Step 5 unchanged. It gives `ops test` a test to ru
 ## Profiles
 
 `[profile.dev]` and `[profile.release]` are a fallback entry, not part of this layout:
-see [ops-fallback.md](ops-fallback.md#cargotoml-profiles).
+see [ops-fallback.md](ops-fallback.md#cargotoml-profiles), with the sccache and
+`llvm-tools` additions to `mise.toml` the dev profile depends on.
