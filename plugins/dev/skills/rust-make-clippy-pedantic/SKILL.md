@@ -80,10 +80,10 @@ Then confirm the toolchain and record it for the report:
 
 ```bash
 cargo --version && cargo clippy --version
-ops --version    # must be 0.74.0 or newer: clippy-findings v2, init --rust
+ops --version    # must be 0.98.2 or newer: clippy-findings v2, init --rust
 ```
 
-If `cargo clippy` is not installed, or `ops` is missing or older than 0.74.0, stop and say
+If `cargo clippy` is not installed, or `ops` is missing or older than 0.98.2, stop and say
 so.
 
 ### Step 2 — Establish the default-level baseline

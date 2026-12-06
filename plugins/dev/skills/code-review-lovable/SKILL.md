@@ -116,7 +116,7 @@ Formal review only — guardrail and ad-hoc review modes answer in chat instead.
 
 ## Process
 
-1. **Survey** — Requires `ops` 0.74.0 or newer (`ops --version`). Confirm the stack fingerprints
+1. **Survey** — Requires `ops` 0.98.2 or newer (`ops --version`). Confirm the stack fingerprints
    above and note which categories are in play. List migrations in order, Edge Functions,
    `config.toml` function settings, routes (`src/App.tsx`), and pages. Read `tsconfig*.json` and
    the ESLint config so you know the real baseline (LOV-1). If the repo carries output from
