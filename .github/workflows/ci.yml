@@ -30,14 +30,14 @@ jobs:
       # reads locally, so CI and a developer machine install identical versions.
       # skill-validator ships as GitHub release assets rather than a crates.io
       # crate, which is why it is pinned through mise's `github:` backend.
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
 
       # The ops that runs the gates: 0.75.0 or newer for the `lint-actions` built-in, never
       # below the skills' ops floor (AGENTS.md "ops dependency"), and equal on both jobs.
       # Nothing bumps it automatically. setup-ops is SHA-pinned like any third-party
       # action (forge's own docs use @v1), so Dependabot moves it with its comment.
       - name: Install ops
-        uses: rsvalerio/forge/actions/setup-ops@e63b91a8c5f245be0885f453d1d77722151ef182 # v1
+        uses: rsvalerio/forge/actions/setup-ops@c939f047f979554de7284afd721db0b1bf9ebf87 # v1
         with:
           version: 0.75.0
 
@@ -55,14 +55,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
 
       # claude-code stays out of .tool-versions on purpose: mise's registry
       # does not know the tool, so an entry would fail `mise install` in CI.
       # The pin below is the one place a version is hardcoded outside
       # .tool-versions — bump it alongside Claude Code releases. Locally, any
       # recent claude-code on PATH works (CONTRIBUTING.md has the asdf route).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
@@ -70,7 +70,7 @@ jobs:
         run: npm install -g @anthropic-ai/claude-code@2.1.312
 
       - name: Install ops
-        uses: rsvalerio/forge/actions/setup-ops@e63b91a8c5f245be0885f453d1d77722151ef182 # v1
+        uses: rsvalerio/forge/actions/setup-ops@c939f047f979554de7284afd721db0b1bf9ebf87 # v1
         with:
           version: 0.75.0
 
