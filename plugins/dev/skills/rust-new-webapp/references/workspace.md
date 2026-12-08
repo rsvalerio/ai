@@ -74,8 +74,28 @@ asserts it exits successfully and prints exactly `<name> <version>`. The empty
 line, so the test holds after Step 5 unchanged. It gives `ops test` a test to run, and
 `expect` is allowed there by the `allow-expect-in-tests` key in ops's `clippy.toml`.
 
-## Profiles
+## Profiles and compiler cache
 
-`[profile.dev]` and `[profile.release]` are a fallback entry, not part of this layout:
-see [ops-fallback.md](ops-fallback.md#cargotoml-profiles), with the sccache and
-`llvm-tools` additions to `mise.toml` the dev profile depends on.
+Step 3, after the forced render in Step 2 (which would overwrite `mise.toml`). ops's
+foundation leaves the build profiles and the compiler cache to each repo (ops TASK-2918),
+so these are this skill's choice, ported from the valycheck checkout with their comments.
+Port them together, never one without the others.
+
+- **`Cargo.toml` profiles.** From valycheck's root `Cargo.toml`, `[profile.release]` and
+  `[profile.dev]` with their comments, after the tables ops added. Not `[profile.dist]`:
+  ops wrote it. `[profile.dev]` (`opt-level = 0`, `debug = false`,
+  `incremental = false`) is tuned for build cost: incremental is off so sccache can cache
+  the workspace crates, and `debug = false` makes cargo strip with `rust-objcopy`, which
+  needs `llvm-tools`.
+- **sccache.** From valycheck's `mise.toml`: the `sccache` pin under `[tools]`, and
+  `[env] RUSTC_WRAPPER = "sccache"` with its comment on why the wrapper lives in mise's
+  `[env]` and not in `.cargo/config.toml` (ops `docs/foundation.md`, "Compiler cache:
+  sccache"). Both are keys the repo adds, so ops's check ignores them. CI's `deb` job,
+  written by ops, already sets `env: false` on `mise-action`, so it builds without it.
+- **`llvm-tools`.** Append it to the `rust` pin's `components`, with valycheck's comment
+  on why `debug = false` needs it. This changes a value ops's check holds, so also port
+  the one matching waiver from valycheck's `.ops.toml`,
+  `"mise.toml:tools.rust.components"`, into a `[foundation.waivers]` table. It is the
+  only waiver ported: the others are valycheck's decisions about its own code.
+- **The `ops` pin.** In the same `mise.toml`, raise `ops` to the version Step 0 ran
+  (see SKILL.md Step 3).

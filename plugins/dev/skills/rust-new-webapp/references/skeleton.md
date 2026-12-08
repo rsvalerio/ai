@@ -24,13 +24,11 @@ config files and reload. Each is a feature the new app adds when it needs it.
 
 ## Lint allowances
 
-valycheck's code is written under the allowances in its root `Cargo.toml`, the block
-under `# Pedantic and nursery lints this workspace does not hold itself to` in
-`[workspace.lints.clippy]`: without `redundant_pub_crate`, `option_if_let_else` and
-`similar_names` the ported web crate fails Clippy. Port that block, comments included,
-into the `[workspace.lints.clippy]` ops wrote, above its `# Panics and silent
-wrap-around` group. ops's check accepts it: lints a repo adds are its own. Do not port
-the stricter levels valycheck sets elsewhere unless the ported code needs them.
+valycheck's code is written under the pedantic and nursery allowances
+(`redundant_pub_crate`, `option_if_let_else`, `similar_names` and the rest) that ops's
+lint template carries (checked on ops 0.102.0), so the `[workspace.lints.clippy]` ops wrote already
+admits the ported web crate. Do not port valycheck's block or the stricter levels it sets
+elsewhere unless the ported code needs them.
 
 ## Dependencies
 
