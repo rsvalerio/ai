@@ -77,7 +77,7 @@ Children:
 | Write LICENSE, README, AGENTS.md, CLAUDE.md and PLAN.md | `Done` | `phase-0` |
 | Add CI, release and packaging workflows | `Done` | `phase-0` |
 | Create the GitHub repository and push (the checklist from the run) | `To Do` | `phase-0` |
-| Adopt ops's `<file>` once ops TASK-NNNN ships — one per ported fallback entry | `To Do` | `ops-fallback` |
+| Adopt ops's `<file>` once ops TASK-NNNN ships — one per ported fallback entry, if any | `To Do` | `ops-fallback` |
 
 A `Done` child carries `--notes` saying what the run did and which gate reported what.
 The GitHub child's description is the checklist with names filled in. An `ops-fallback`

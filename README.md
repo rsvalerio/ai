@@ -26,7 +26,7 @@ A monorepo of AI tooling: [Agent Skills](https://agentskills.io/specification) g
 | **commit-script** | Analyze git state and generate a script that stages grouped files into conventional commits — optionally on a topic branch that ends in a `gh` pull request. |
 | **rust-make-build-fast** | Survey a clean Rust checkout's build cost: profiles, gates, nextest, target directories, duplicate and unused dependencies, sccache hit rate. File one `build-fast` backlog task per finding with its measured cost, the date and machine load, classified `safe` or `trade-off`. Cold builds only with `--measure-cold`; with `--apply`, write the safe fixes (never the trade-offs). |
 | **rust-make-clippy-pedantic** | Lint a clean Rust checkout at pedantic strength via flags and a scratch `clippy.toml` only, file one `pedantic`-labelled backlog task per warning — generated files and out-of-tree warnings dropped, the policy's four in-tests lints exempt in test code, high-volume lints aggregated per crate — estimate the cleanup, and show (or with `--apply`, write) the matching `Cargo.toml` / `clippy.toml` lint policy. |
-| **rust-new-webapp** | Start a new Rust web app repo in valycheck's architecture from a name, a purpose and an empty directory: workspace (pure `core`, `store`, `web`), every mechanical file from `ops init`, the files ops does not write yet ported from a valycheck checkout per a list naming the ops task that retires each, `AGENTS.md` with the crate map, a `PLAN.md` skeleton and a phase-0 backlog. Runs `ops verify` and `ops qa`, prints the GitHub checklist, creates no remote and pushes nothing. `--skeleton` also ports the unauthenticated axum, maud and SQLite slice so `/healthz` is served. |
+| **rust-new-webapp** | Start a new Rust web app repo in valycheck's architecture from a name, a purpose and an empty directory: workspace (pure `core`, `store`, `web`), every mechanical file from `ops init --rust --release --service` (CI, gates, dist's own `release.yml`, container and service .deb files), the build profiles and compiler cache ported from a valycheck checkout, `AGENTS.md` with the crate map, a `PLAN.md` skeleton and a phase-0 backlog. Runs `ops verify` and `ops qa`, prints the GitHub checklist, creates no remote and pushes nothing. `--skeleton` also ports the unauthenticated axum, maud and SQLite slice so `/healthz` is served. |
 | **rust-meta** | Process external Rust content and integrate new knowledge into `code-review-rust`. |
 
 ### product skills
@@ -77,7 +77,7 @@ Restart your AI tool after installing so it picks up the new skills.
 ## Requirements
 
 - **AI agent**: Claude Code, OpenAI Codex, Cursor, or another Agent Skills-compatible platform
-- **ops 0.98.2 or newer**: [`ops`](https://github.com/rsvalerio/ops) on PATH. Every skill that files findings uses `ops backlog` (a `.backlog/tasks/` directory in the target repo is all the setup it needs), with `--unless-exists` so a finding is filed once. The wave runners claim, lock, park and commit bookkeeping through `ops backlog wave` and `ops lock`. `rust-make-clippy-pedantic` lints through `ops clippy-findings`. `rust-make-build-fast` reads gate plans, machine state and duplicate dependencies through `ops explain` and `ops about`. Both Rust `--apply` modes take their templates from the Rust foundation that `ops init --rust` renders. `rust-new-webapp` scaffolds through `ops init --rust --release`, whose forge wrapper names match forge's `release.yml` from 0.98.2. Each skill checks `ops --version` first and stops if it is older
+- **ops 0.98.2 or newer** (0.102.0 for `rust-new-webapp`): [`ops`](https://github.com/rsvalerio/ops) on PATH. Every skill that files findings uses `ops backlog` (a `.backlog/tasks/` directory in the target repo is all the setup it needs), with `--unless-exists` so a finding is filed once. The wave runners claim, lock, park and commit bookkeeping through `ops backlog wave` and `ops lock`. `rust-make-clippy-pedantic` lints through `ops clippy-findings`. `rust-make-build-fast` reads gate plans, machine state and duplicate dependencies through `ops explain` and `ops about`. Both Rust `--apply` modes take their templates from the Rust foundation that `ops init --rust` renders. `rust-new-webapp` scaffolds through `ops init --rust --release --service`, which from 0.102.0 also writes the CI wrapper, `release.yml` as plain `dist generate` output, the container files and the service .deb. Each skill checks `ops --version` first and stops if it is older
 - **Developing this repo**: Git, plus `rumdl` and `skill-validator` at the versions pinned in [`.tool-versions`](.tool-versions) — `mise install` gets both, or `make install-tools` via Homebrew — and `claude-code` on PATH for `make validate-marketplace` (the asdf route is in [CONTRIBUTING.md](CONTRIBUTING.md)). Full workflow in [AGENTS.md](AGENTS.md)
 
 ## Usage
@@ -184,7 +184,8 @@ that have a template, into the `Cargo.toml` test profile, `.ops.toml` and
 - "Bootstrap a Rust service repo like valycheck, with the app skeleton." (`--skeleton`)
 
 The skill asks for whatever is missing (name, purpose, directory, GitHub owner), reads
-the valycheck checkout at `~/projects/valycheck` unless told another path, and ends with
+the valycheck checkout at `~/projects/valycheck` (for the build profiles, the compiler
+cache and `--skeleton`) unless told another path, and ends with
 the gates' results and a checklist of the GitHub-side setup it did not do.
 
 ### rust-meta
