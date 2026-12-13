@@ -32,6 +32,7 @@ This repo is a monorepo of AI tooling, published as a Claude Code plugin marketp
 │   │       ├── code-review-run-wave/
 │   │       ├── code-review-run-waves/
 │   │       ├── coderabbit-fix-loop/
+│   │       ├── comment-cleanup/
 │   │       ├── commit-script/
 │   │       ├── rust-make-build-fast/
 │   │       ├── rust-make-clippy-pedantic/
@@ -55,6 +56,7 @@ Skill purposes are listed in the [README overview](README.md#overview). Relation
 - **code-review-run-wave** — claims one open wave (`ops backlog wave claim`), applies fixes in an isolated git worktree, runs QA, merges under `ops lock code-review-merge` (one command covering rebase → integration verify → fast-forward, with conflicts fixed outside the lock), commits bookkeeping with `ops backlog commit`, parks with `ops backlog wave park`. Protocol: `skills/code-review-run-wave/references/worktree-protocol.md`.
 - **code-review-run-waves** — fans out across open waves; delegates per-wave work to `code-review-run-wave`.
 - **coderabbit-fix-loop** — loops `coderabbit review --agent` → fix → repo gate → local commit until a round has no new actionable finding, a fixed finding returns (`oscillating`), or `--max-rounds` (default 5) is hit. Two things are load-bearing: the review base is pinned once at the start and reused every round, because a default review after a commit sees nothing and would end "clean"; and declined findings live in `<git-dir>/coderabbit-fix-loop/ledger.json` keyed by CodeRabbit's `fingerprint`, so a refusal is not argued again. Never pushes, never passes `--use-credits`, never clears CodeRabbit's stored findings. Does not use `ops` beyond running `ops verify` as the gate when `.ops.toml` exists.
+- **comment-cleanup** — measures comment lines per tracked file (`scripts/comments.py measure`), offers its `references/policy.md` as a repo's `Comments` section, cleans manifests, scripts, workflows and configs directly under `--apply-configs`, and files source code as `CMT:` tasks labelled `comments`, `cleanup` under `--file-tasks`, grouped by `scripts/comments.py group` into ~1–3k comment lines each. Two things are load-bearing: source is never edited by the skill, only filed, because a comment that carries an invariant needs a reviewer reading the code; and `scripts/comments.py check-diff` is the proof a config edit touched comments only, treating heredocs, multi-line strings and non-`run:` YAML block scalars as content. `references/policy.md` is the single home of the comment policy: the three review skills' guardrail bullets summarise it, and a `CMT:` task carries the policy path and its no-code-change criteria itself, so `code-review-run-wave` needs no special case. Never commits or pushes.
 - **commit-script** — groups related files into conventional commit scripts. Two modes: `commit` (default, local commits only — what the wave runners use) and `pr` (topic branch + push + `gh pr create`).
 - **babysit-prs** — one idempotent pass over the user's open authored PRs, plus Dependabot PRs in cloned repos they can push to, meant for `/loop`. `scripts/pr-state.py` does the GitHub querying and the classification (`next` per PR) so the model works from one JSON document; it also owns the state file (`${XDG_STATE_HOME:-~/.local/state}/babysit-prs/state.json`) that keeps a later pass from re-drafting a thread or retrying a check past two fixes. The autonomy line is load-bearing: fixing, rebasing (pushed with `--force-with-lease` pinned to the snapshot SHA) and pushing happen unattended, always in a detached worktree; posting, resolving, ready/draft changes and merging never happen without the user's yes. The single unattended comment is `@dependabot rebase` on a branch Dependabot still owns. Bot-specific handling lives in `references/greptile.md` (summary lives in the PR body, `P0`–`P3` badges parsed into `severity`, `wait-bot` until it has reviewed the head) and `references/dependabot.md`, each read only when the snapshot shows that bot. Support another bot by adding a reference file and the script fields it needs, not by growing `SKILL.md`. `--from` replays a saved snapshot as a dry run, which is how the evals stay off GitHub.
 - **rust-make-clippy-pedantic** — mechanical counterpart to `code-review-rust`: runs `ops clippy-findings` (Clippy under `--locked`, one normalized JSON row per diagnostic) with the lint policy of ops's Rust foundation (rendered by `ops init --rust` into scratch) passed as flags and a scratch `clippy.toml` (never as source edits) over a verified-clean tree, files one `Triage` task per warning labelled `pedantic` — dropping generated files and out-of-tree warnings, with test code decided by Clippy under the foundation's `allow-*-in-tests` keys and never by the skill, and collapsing any lint that fires more than 20 times in one crate into a single aggregate task — reports an effort estimate, and prints the `Cargo.toml` / `clippy.toml` lint policy that would make the strictness permanent, writing it only under `--apply`. The policy is never restated in the skill: it is ops's foundation, and `ops init --rust --check` decides what an existing file lacks. A lint the repository waives under `[foundation.waivers]` is reported and neither surveyed, filed nor written. The lint group comes from the installed Clippy (`clippy-driver -W help`), never from memory. Feeds `code-review-triage` like the review skills do.
@@ -79,7 +81,7 @@ each skill relies on:
 
 | ops feature | Used by |
 |-------------|---------|
-| `ops backlog task create --unless-exists` (idempotent filing) | code-review-rust, code-review-web, code-review-lovable, rust-make-clippy-pedantic, rust-make-build-fast |
+| `ops backlog task create --unless-exists` (idempotent filing) | code-review-rust, code-review-web, code-review-lovable, rust-make-clippy-pedantic, rust-make-build-fast, comment-cleanup |
 | `ops backlog wave create` / `wave overlap` | code-review-triage, code-review-run-waves |
 | `ops backlog wave claim` / `wave park`, `ops backlog commit`, `ops lock` | code-review-run-wave, code-review-run-waves |
 | `ops clippy-findings --schema-version 2` (camelCase report) | rust-make-clippy-pedantic |
@@ -119,6 +121,36 @@ Frontmatter `name` must match the parent directory name (e.g. `code-review-rust`
 6. Scan Checklist
 7. Concurrency
 8. References
+
+### Comments and token budget
+
+Every file here is read by agents, and every line of a skill is paid for in tokens on every
+run that loads it. Comments in scripts, configs and workflows, and prose in `SKILL.md` and
+`references/`, follow the comment policy that `comment-cleanup` ships
+([policy.md](plugins/dev/skills/comment-cleanup/references/policy.md)):
+
+- **Say only what the reader cannot see**: the non-obvious why, an invariant, a constraint
+  that bites if ignored, a version floor with the feature that needs it. A rationale fits in
+  1–3 lines; a longer one belongs in this file or `docs/`, linked once.
+- **No history.** "Used to", "was rejected", "moved from", "as of the last review" go in the
+  commit message or the PR body. Git keeps them; the skill should not.
+- **No reviewer arguments or defences** ("deliberately", "checked rather than assumed"). If
+  the reason matters, state the reason.
+- **Say it once.** A rubric, a policy or a flag's meaning lives in one file and the others
+  link to it (as `product-research` does with its rubrics). A summary is allowed when it
+  saves a file read on the hot path, as the review skills' guardrail comment bullet does; it
+  stays a summary.
+- **No lists that go stale**: callers, files that also change, every eval that covers a
+  step. Point at the command or glob that finds them.
+- **Prefer a script to prose** for anything mechanical (counting, grouping, diff checks):
+  `comments.py` and `pr-state.py` hand the model one result instead of instructions to
+  derive it.
+- **Measure before and after** a large skill edit: `skill-validator` prints the token count
+  per file. A change that grows a `SKILL.md` should earn the tokens it adds.
+
+The same policy is what the review skills' guardrail mode applies to code agents write in
+consuming repos, so a wave runner fixing a finding does not leave a new paragraph of history
+behind.
 
 ## Development Workflow
 

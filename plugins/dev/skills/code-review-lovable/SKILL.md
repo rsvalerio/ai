@@ -38,6 +38,7 @@ Their rule prefixes do not overlap and their identity keys cannot collide.
   (`npm run lint`, `npx tsc -p tsconfig.app.json --noEmit`, `npm test`). A scaffold's root
   `tsconfig.json` has `"files": []`, so point `tsc` at the app config. Do not file
   backlog tasks in guardrail mode unless the user asked for a formal review.
+- **Comments in guardrail mode** follow `skills/comment-cleanup/references/policy.md`. A comment you add or touch, in TypeScript or SQL, says only what the code cannot: the non-obvious why (an invariant, a security property, an ordering or concurrency constraint, a version floor with the API that needs it); an RLS policy's intent is such a why. Never write history ("used to", "moved", dated review notes), restatement of a clear name, arguments with a reviewer, or lists of callers, tests or cases that go stale. A rationale fits in 1–3 lines; a longer one goes to the docs, linked in one line. This summary settles most cases; open the policy only when it does not.
 - **Ad-hoc review** — a migration, policy, Edge Function or component pasted into the
   conversation, or a question about one snippet ("what is wrong with this?"): answer in chat.
   Read the tier-3 file for each category the code touches, cite the rule ID for every problem you

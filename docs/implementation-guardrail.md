@@ -72,7 +72,9 @@ Add to the repo's `CLAUDE.md` (create if missing), near the top so it stays in c
 
 For any non-trivial Rust change, read the `code-review-rust` skill *before*
 editing and follow its rules as acceptance criteria. Do not file backlog tasks
-during implementation — that mode is for formal reviews only.
+during implementation — that mode is for formal reviews only. Comments follow
+the policy in `comment-cleanup`'s `references/policy.md`: only the non-obvious
+why, never history, restatement or arguments with a reviewer.
 
 Run `cargo fmt`, `cargo clippy --all-targets --workspace -- -D warnings`, and
 `cargo test --workspace` before declaring the change done.
@@ -88,7 +90,9 @@ When editing Rust code, follow the rules in the `code-review-rust` Agent Skill
 rules are in `references/rules/<CATEGORY>.md`, one file per prefix, with a one-line
 index of every rule at `references/rules/index.md`.
 
-Treat each rule as an acceptance criterion, not a post-hoc check. Run
+Treat each rule as an acceptance criterion, not a post-hoc check. Comments
+follow the `comment-cleanup` skill's `references/policy.md`: only the
+non-obvious why, in 1–3 lines. Run
 `cargo fmt`, `cargo clippy --all-targets --workspace -- -D warnings`, and
 `cargo test --workspace` before finishing.
 ```
