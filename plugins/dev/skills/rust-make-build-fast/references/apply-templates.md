@@ -20,6 +20,30 @@ Every template edits one small region of one file. Never reformat a file,
 reorder keys, or touch anything outside that region. The diff should show the
 fix and nothing a reviewer has to check twice.
 
+## Procedure
+
+Step 9 of the skill, under `--apply` only:
+
+1. **Check that the tree has not moved.** `.backlog/` is dirty by now, so leave
+   it out:
+
+   ```bash
+   git status --porcelain -- . ':(exclude).backlog'   # must be EMPTY
+   git rev-parse --short HEAD                          # must equal the Step 1 SHA
+   ```
+
+2. **Apply each safe finding that has a template**, one at a time, as the template sections below specify. Leave trade-offs
+   and `manual` findings alone.
+3. **Verify each file** with the checks in [Verifying what was written](#verifying-what-was-written), then run
+   each edited gate once. If a gate fails because of an edit, revert that one
+   edit, record why on its task, and continue with the rest.
+4. **Compare against the recorded cost.** A safe fix that made nothing faster
+   was misclassified or was noise. Say which.
+5. **Report the files touched and stop.** The tree is dirty by design, and
+   nothing is committed.
+
+## Templates
+
 | Template | Check | File |
 |----------|-------|------|
 | `test-profile-align` | PROF-2, the safe keys only | Root `Cargo.toml` |

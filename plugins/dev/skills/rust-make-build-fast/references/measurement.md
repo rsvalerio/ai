@@ -16,6 +16,7 @@ environment, naming the source of each:
 | Field | Source |
 |-------|--------|
 | Date | `date -u +%F` |
+| Host profile | `linux` or `macos`, from Step 1 ([hosts.md](hosts.md)) |
 | Command | The exact cargo invocation, including any `--config` override |
 | Wall time | `python3 -c 'import time; print(time.time())'` before and after. Not `date +%s.%N`, whose `%N` is GNU-only (macOS prints a literal `N`), and not `time`, whose output format differs between shells. Capture the build's exit code right after it (`cmd; rc=$?`), before the second timestamp overwrites `$?` |
 | Load | `loadAverage[0]` at the start and at the end |
@@ -27,7 +28,7 @@ environment, naming the source of each:
 | Toolchain | `cargo --version` |
 
 Write it in one line, for example:
-`2026-09-26 · 16 cores, jobs=2 · load 2.9→7.4 · sccache on · /home ext4 · cargo 1.98.0`.
+`2026-09-26 · linux · 16 cores, jobs=2 · load 2.9→7.4 · sccache on · /home ext4 · cargo 1.98.0`.
 
 **Other builds decide it before load does.** Before every timing, check
 `buildProcesses` in the same output, at a moment when none of your own builds
@@ -86,8 +87,10 @@ with `--timings` added, **twice**:
    Report that.
 
 **If the catch-up run compiles nothing** (0 dirty units, which is normal for a
-checkout someone built recently), no unit has a timing. Every unit reads
-0.0s, and there is no list of slowest units or per-unit cost for this run.
+checkout someone built recently), no unit has a timing. Since cargo 1.99 the
+report lists only units that actually ran, so `UNIT_DATA` is an empty array
+(older cargo listed every unit at 0.0s). Either way there is no list of
+slowest units or per-unit cost for this run.
 Record that as **unmeasured — target was up to date**, and let every
 unit-level cost wait for `--measure-cold`. Do not force a rebuild by touching a
 source file, because that modifies the tree. Do not quote an older report
@@ -108,7 +111,8 @@ for u in sorted(units, key=lambda u: -u["duration"])[:15]:
 EOF
 ```
 
-As of cargo 1.98, the fields you can use are:
+As of cargo 1.100 (checked 2026-12-13, regex above unchanged), the fields you
+can use are:
 
 - `name`, `version` and `duration` in seconds.
 - `target`, a display string with quotes and a `(test)` suffix, such as
@@ -205,18 +209,25 @@ filled event0's 16 GB `/tmp`, and cargo exited 101 without printing a compile
 error. Use a directory on real disk, and check it before using it:
 
 ```bash
-COLD_BASE="${XDG_CACHE_HOME:-$HOME/.cache}/rust-make-build-fast"
+COLD_BASE="<the profile's cold base>"   # linux: ${XDG_CACHE_HOME:-$HOME/.cache}/rust-make-build-fast
+                                        # macos: $HOME/Library/Caches/rust-make-build-fast
 mkdir -p "$COLD_BASE"
-COLD="$(mktemp -d -p "$COLD_BASE")"
+COLD="$(mktemp -d -p "$COLD_BASE")/target"   # cargo creates the leaf itself, with CACHEDIR.TAG
 CARGO_TARGET_DIR="$COLD" ops about machine --json | jq '.targetDir'
 # .tmpfs must be false; .availableBytes must exceed the fresh target/debug size, with margin
 ```
 
 `ops about machine` reports the filesystem of whatever `CARGO_TARGET_DIR`
 points at, on Linux and macOS alike. State `fsType` in the timing record.
-Delete `$COLD` when the run
-ends, whether it succeeded or failed. It is tens of gigabytes that belong to
-nobody.
+Delete `$COLD` when the run ends, whether it succeeded or failed, with
+`cargo clean --target-dir "$COLD"`, then `rmdir` its empty parent. It is tens
+of gigabytes that belong to nobody. Since cargo 1.97, `cargo clean` refuses a
+directory without a valid `CACHEDIR.TAG`, so a wrong variable cannot delete
+anything else. That is also why `$COLD` is a leaf **inside** the `mktemp -d`
+directory: Cargo writes `CACHEDIR.TAG` only into a target directory it creates
+itself, and refuses to clean the `mktemp -d` directory directly (checked on
+cargo 1.100). If `cargo clean` refuses anyway, report the path and its size,
+and do not remove it some other way.
 
 ### Cold means cold
 
@@ -232,7 +243,7 @@ nobody.
   repository stays byte-identical, and the override is written in the command
   field of the timing record, where it can be reproduced exactly.
 - **Each variant starts from an empty target directory.** Give each variant
-  its own `mktemp -d -p "$COLD_BASE"`. A variant that reuses the previous
+  its own `$COLD`, made as above. A variant that reuses the previous
   variant's artifacts is not cold.
 
 ### Both sides of a trade-off

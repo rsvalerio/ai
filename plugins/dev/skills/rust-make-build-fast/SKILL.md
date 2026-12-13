@@ -1,7 +1,7 @@
 ---
 name: rust-make-build-fast
-description: Surveys a Rust workspace's build cost without touching the tree, reading its profiles, cargo config, gates, nextest config and dependency graph, taking sccache stats and a warm cargo build --timings, and files one backlog task per finding, each with its measured cost, the date and machine load, and a safe or trade-off classification. A cold build is opt-in via --measure-cold, into a target directory on real disk, never tmpfs. Passing --apply writes the safe fixes into Cargo.toml profiles, .ops.toml gates and .config/nextest.toml; trade-offs such as dependency opt-level are never applied. Use when a Rust workspace's builds, tests or gates feel slow, or before tuning its profiles by hand.
-allowed-tools: Read Edit Write Grep Glob Bash(git status:*) Bash(git rev-parse:*) Bash(git log:*) Bash(git show:*) Bash(cargo build:*) Bash(cargo metadata:*) Bash(cargo clippy:*) Bash(cargo doc:*) Bash(cargo test:*) Bash(cargo nextest:*) Bash(cargo machete:*) Bash(cargo shear:*) Bash(cargo --version) Bash(ops --version) Bash(ops explain:*) Bash(ops about machine:*) Bash(ops about crates:*) Bash(ops about dependencies:*) Bash(ops backlog:*) Bash(ops init --rust:*) Bash(printf:*) Bash(touch:*) Bash(jq:*) Bash(python3:*) Bash(du:*) Bash(date:*) Bash(mktemp:*) Bash(mkdir -p:*) Bash(rg:*)
+description: Surveys a Rust workspace's build cost without touching the tree, on a linux or macos host profile picked at preflight, reading its profiles, cargo config, gates, nextest config and dependency graph, taking sccache stats and a warm cargo build --timings, and files one backlog task per finding, each with its measured cost, the date and machine load, and a safe or trade-off classification. A cold build is opt-in via --measure-cold, into a target directory on real disk, never tmpfs. Passing --apply writes the safe fixes into Cargo.toml profiles, .ops.toml gates and .config/nextest.toml; trade-offs such as dependency opt-level are never applied. Use when a Rust workspace's builds, tests or gates feel slow, or before tuning its profiles by hand.
+allowed-tools: Read Edit Write Grep Glob Bash(git status:*) Bash(git rev-parse:*) Bash(git log:*) Bash(git show:*) Bash(cargo build:*) Bash(cargo metadata:*) Bash(cargo clippy:*) Bash(cargo doc:*) Bash(cargo test:*) Bash(cargo nextest:*) Bash(cargo machete:*) Bash(cargo shear:*) Bash(cargo --version) Bash(ops --version) Bash(ops explain:*) Bash(ops about machine:*) Bash(ops about crates:*) Bash(ops about dependencies:*) Bash(ops backlog:*) Bash(ops init --rust:*) Bash(printf:*) Bash(touch:*) Bash(jq:*) Bash(python3:*) Bash(du:*) Bash(date:*) Bash(mktemp:*) Bash(mkdir -p:*) Bash(rg:*) Bash(uname:*) Bash(ls:*) Bash(grep:*) Bash(git worktree list:*) Bash(cargo clean --target-dir:*) Bash(rmdir:*)
 license: Apache-2.0
 ---
 
@@ -14,14 +14,11 @@ each classified **safe** or **trade-off**, plus a report. With `--apply`, the
 run also writes the safe fixes. Trade-offs are never applied.
 
 This is `rust-make-clippy-pedantic`'s shape applied to build time, with two
-differences:
-
-1. **Findings are measurements, not yes/no.** A lint fires or it doesn't. A
-   profile setting costs *some* seconds on *this* machine under *this* load,
-   and the task has to say how many, when, and under what conditions.
-2. **Some findings are decisions.** Dropping dependency `opt-level` speeds up
-   the build and may slow down the tests. That finding is filed with both
-   numbers and a recommendation, and `--apply` never writes it.
+differences. **Findings are measurements**: a setting costs *some* seconds on
+*this* machine under *this* load, and the task says how many, when, and under
+what conditions. **Some findings are decisions**: dropping dependency
+`opt-level` speeds up the build and may slow the tests, so that finding carries
+both numbers and a recommendation, and `--apply` never writes it.
 
 ## Invocation
 
@@ -37,7 +34,8 @@ writes only the safe fixes.
 
 ## Purpose
 
-- Verify the tree is clean, so findings are tied to a known commit
+- Verify the tree is clean, so findings are tied to a known commit, and pick
+  the **host profile**, `linux` or `macos` ([hosts.md](references/hosts.md))
 - Record the machine's state (cores, load, `jobs` cap, compiler wrapper, where
   `/tmp` and the target directory live), because that state decides whether any
   timing can be trusted
@@ -75,8 +73,9 @@ You are running unattended, and nobody is watching to course-correct.
 8. **On tool failure, retry once, then report the specific error.** `ops`
    0.98.2 or newer is required: findings are filed through `ops backlog`, and
    the survey reads gate plans, machine state and duplicates through it. If it
-   is missing or older, stop at preflight and report nothing as findings. A missing
-   optional tool (`cargo machete`/`cargo shear`, `sccache`, `cargo nextest`)
+   is missing or older, or the host is neither `linux` nor `macos`, stop at
+   preflight and report nothing as findings. A missing optional tool
+   (`cargo machete`/`cargo shear` before cargo 1.100, `sccache`, `cargo nextest`)
    skips its checks. Name each skipped check in the report. Never install a
    tool.
 
@@ -91,7 +90,11 @@ git rev-parse --short HEAD                          # findings are pinned to thi
 git rev-parse --abbrev-ref HEAD
 cargo --version
 ops --version                                       # must be 0.98.2 or newer
+uname -s                                            # Linux → linux, Darwin → macos; anything else stops
 ```
+
+Pick the host profile as [hosts.md](references/hosts.md#choosing-the-profile)
+describes. It decides the cold base, the ENV checks and the command variants.
 
 `.backlog/` is excluded because task files there are routine, and this run
 writes to it anyway. Step 9 checks the tree against this same pathspec.
@@ -106,9 +109,9 @@ Before any timing, run `ops about machine --json`. It returns every field of the
 timing record in
 [measurement.md](references/measurement.md#the-record-that-goes-with-every-timing),
 including each cargo setting's source layer and the tmpfs status of `tmpdir` and
-`targetDir`. Evaluate ENV-1 and ENV-2 now. A 16 GB tmpfs
-`/tmp` or a `jobs = 2` cap changes what every number after this point means,
-so say so at the top of the report.
+`targetDir`. Evaluate the profile's ENV checks now. A tmpfs `/tmp`, a
+`jobs = 2` cap or XProtect changes what every later number means, so say so
+at the top of the report.
 
 If `buildProcesses` is not empty, or the 1-minute load is above half the core
 count, keep going, but mark every timing taken under those conditions
@@ -134,8 +137,8 @@ This step only reads files and runs commands that do not build:
 - `ops about dependencies --duplicates --json` (DEP-1), and the transitive
   dependency count from `cargo metadata --locked --format-version 1` (PROF-1).
   `ops about dependencies` lists direct dependencies only
-- `cargo machete` or `cargo shear`, if installed (DEP-2)
-- `du` of `target/` and its subdirectories, `df` of its filesystem, and its
+- Before cargo 1.100, `cargo machete` or `cargo shear` if installed (DEP-2)
+- `du` of `target/` and its subdirectories, `targetDir.availableBytes`, and its
   stale share (TGT-2, report-only)
 
 ### Step 4 — Warm measurements
@@ -146,7 +149,9 @@ per-edit gate's build command twice with `--timings` into the project's
 `target/`: the catch-up run, then the no-op run. Follow
 [measurement.md](references/measurement.md#warm-build) for how to read them,
 and never treat the catch-up time as a finding. If it compiled nothing,
-per-unit costs are **unmeasured**. Do not force a rebuild. Take the
+per-unit costs are **unmeasured**. Do not force a rebuild. Keep the
+build's stderr: from cargo 1.100 it carries DEP-2's
+`cargo::unused_dependencies` warnings. Take the
 second sccache snapshot and compute the difference (CACHE-1). With fewer than
 20 Rust compilations in the delta, CACHE-1 is not evaluated. **Never** run
 `--zero-stats`.
@@ -168,14 +173,16 @@ checks that fired need one, and each variant needs its own. Print how many
 there are, then run them following
 [measurement.md](references/measurement.md#--measure-cold-the-opt-in-cold-measurement):
 
-- The target directory goes under `${XDG_CACHE_HOME:-$HOME/.cache}`, never
-  `/tmp`, and `CARGO_TARGET_DIR=<dir> ops about machine --json` must report
+- The target directory goes under the profile's cold base
+  ([hosts.md](references/hosts.md#what-each-profile-decides)), never `/tmp`, and `CARGO_TARGET_DIR=<dir> ops about machine --json` must report
   `targetDir.tmpfs` false before it is used
 - The compiler wrapper is off. The user's `jobs` setting stays on and is
   recorded
 - Variants are `--config` overrides, never file edits
 - The load is recorded at the start and end of every build
-- The scratch directories are deleted at the end, on success or failure
+- The scratch directories are deleted at the end, on success or failure,
+  with `cargo clean --target-dir` and `rmdir`, never `rm`
+  ([measurement.md](references/measurement.md#cold-target-directory))
 
 ### Step 6 — Classify
 
@@ -212,11 +219,9 @@ On `Exists <id>`, the finding is not new, but its measurement may be. Append
 the new timing record and numbers with `ops backlog task edit <id> --append-notes`, so
 the task keeps its history of numbers.
 
-Use a `"$(cat <<'EOF' … EOF)"` heredoc for the description. Do not use
-`$'…'` quoting, which triggers a safety prompt on every call. Keep the `'EOF'`
-quoted, because the body is full of backticks that an unquoted heredoc would
-execute. Write the measured values into the text literally. Do not
-interpolate shell variables.
+Pass the description through a quoted `"$(cat <<'EOF' … EOF)"` heredoc: `$'…'`
+triggers a safety prompt on every call, and an unquoted `EOF` executes the
+backticks. Write measured values literally, never as shell variables.
 
 ```bash
 ops backlog task create "BF-<CHECK-ID>: <short description of the subject>" \
@@ -270,8 +275,9 @@ Non-negotiables:
 
 Print, in this order:
 
-1. **What ran**: SHA and branch, toolchain, mode flags, and the machine record
-   including ENV-1, ENV-2 and any other build seen running. Mark as **loaded**
+1. **What ran**: SHA and branch, toolchain, host profile, mode flags, and the
+   machine record including the profile's ENV checks and any other build seen
+   running. Mark as **loaded**
    every timing taken above half the core count or next to another build.
 2. **Where the time goes**: the catch-up and no-op wall times, the ten slowest
    units from `--timings` (or "up to date, unmeasured"), the sccache hit rate
@@ -292,26 +298,10 @@ Print, in this order:
 **Without `--apply`, write nothing.** Step 8 already showed each change. Say
 that nothing was written.
 
-**With `--apply`:**
-
-1. **Check that the tree has not moved.** `.backlog/` is dirty by now, so leave
-   it out:
-
-   ```bash
-   git status --porcelain -- . ':(exclude).backlog'   # must be EMPTY
-   git rev-parse --short HEAD                          # must equal the Step 1 SHA
-   ```
-
-2. **Apply each safe finding that has a template**, one at a time, as
-   [apply-templates.md](references/apply-templates.md) specifies. Leave trade-offs
-   and `manual` findings alone.
-3. **Verify each file** with the checks at the end of that reference, then run
-   each edited gate once. If a gate fails because of an edit, revert that one
-   edit, record why on its task, and continue with the rest.
-4. **Compare against the recorded cost.** A safe fix that made nothing faster
-   was misclassified or was noise. Say which.
-5. **Report the files touched and stop.** The tree is dirty by design, and
-   nothing is committed.
+**With `--apply`**, follow the
+[procedure](references/apply-templates.md#procedure): tree and HEAD unchanged
+since Step 1, one safe template at a time, verify and rerun each edited gate,
+compare with the recorded cost, report the files touched. Commit nothing.
 
 ## Finding ID Prefixes
 
@@ -323,7 +313,7 @@ that nothing was written.
 | `BF-TGT-<n>` | Target directory sharing. TGT-2, the size of `target/`, is report-only |
 | `BF-DEP-<n>` | Dependency graph: duplicates, unused crates |
 | `BF-CACHE-<n>` | Compiler cache effectiveness |
-| `ENV-<n>` | The machine, not the repository. Report-only, never filed |
+| `ENV-<n>` | The machine, not the repository. Report-only, never filed, per host profile |
 
 ## Severity Scale
 
@@ -362,25 +352,26 @@ it, not the priority.
 | Ping-pong probe: A rebuilds after B | TGT-1 |
 | `target/` > 20 GB, or > 30% of free space | TGT-2 (report-only) |
 | `ops about dependencies --duplicates`: an entry with `updateRemovesDuplicate: true` | DEP-1 |
-| `cargo machete` / `cargo shear` reports, confirmed by `rg` | DEP-2 |
+| `cargo::unused_dependencies` (cargo ≥ 1.100) or `cargo machete` / `cargo shear`, confirmed by `rg` | DEP-2 |
 | sccache wrapper, Rust hit rate < 50% over ≥ 20 compilations | CACHE-1 (trade-off) |
-| `ops about machine`: `tmpdir.tmpfs` or `targetDir.tmpfs` | ENV-1 (report-only) |
-| `jobs`, wrapper, linker or rustflags in user-level cargo config | ENV-2 (report-only) |
+| `linux`: `ops about machine` reports `tmpdir.tmpfs` or `targetDir.tmpfs` | ENV-1 (report-only) |
+| `jobs`, wrapper, linker, rustflags or incremental from user-level config or the environment | ENV-2 (report-only) |
+| `macos`: build-script runs slow on a quiet machine | ENV-3 (report-only) |
 
 ## Concurrency
 
-- **One run per machine at a time.** Two surveys running at once load each
-  other's timings, and every number both of them record is then **loaded**.
-- The warm builds take the project's `target/` lock. A developer building in
-  the same checkout waits, and so does the survey.
+- **One run per machine at a time.** Two surveys load each other's timings,
+  and every number both record is then **loaded**.
+- The warm builds take the project's `target/` lock, so a developer building
+  in the same checkout and the survey wait on each other.
 - Filing is idempotent: `--unless-exists` is checked under the backlog's
-  allocation lock, so two runs over one repository file each finding once.
-  Their timings still load each other, which is the reason for the first rule.
+  allocation lock.
 
 ## References
 
 - [Checks catalog](references/checks.md) — every check: its signal, how it is measured, its classification, and where each came from
 - [Measurement method](references/measurement.md) — the timing record, warm and cold measurements, the ping-pong probe, noise
+- [Host profiles](references/hosts.md) — `linux` and `macos`: paths, ENV checks, linker facts, portable commands
 - [Apply templates](references/apply-templates.md) — what `--apply` writes to `Cargo.toml`, `.ops.toml` and `.config/nextest.toml`, and how each write is verified
 - [OpenAI agent metadata](assets/openai.yaml) — optional agent configuration for compatible runtimes
 - `rust-make-clippy-pedantic` — the sibling this skill is modelled on
