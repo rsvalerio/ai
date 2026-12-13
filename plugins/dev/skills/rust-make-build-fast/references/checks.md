@@ -115,6 +115,15 @@ stale artifacts, so its size is an honest measure.
 **Class**: **trade-off**. Backtraces keep file and line numbers, but a debugger
 can no longer inspect variables inside dependencies.
 
+The recommendation can now name a cheap way back to full debuginfo. Cargo 1.99
+added a built-in `debug` profile, identical to `dev` today, as the first step
+towards a `dev` profile that does not carry full debuginfo. A workspace that
+lowers `dev` keeps `cargo build --profile debug` for debugger sessions. On an
+older toolchain, the Cargo book's build-performance guide spells the same
+opt-in as a custom profile (`[profile.debugging] inherits = "dev"`,
+`debug = true`). Either way the opt-in pays for a second fingerprint, so the
+task states it.
+
 ### PROF-4 — Release-grade settings in dev or test
 
 **Signal**: `lto` other than `false`/`"off"`, `codegen-units = 1`, or
@@ -365,9 +374,51 @@ with `cargo sweep` / `cargo clean` as the user's action:
   `du -sh target/*/`. One `du -sh target target/*` counts every file once, under
   `target`, and prints the subdirectories as empty.
 - The free space on the filesystem.
-- The stale share:
-  `find target/debug/deps -type f -mtime +7 -printf '%s\n' | awk '{s+=$1} END {print s}'`.
-- The highest rlib copy count per crate.
+- The stale share, and the highest number of copies of one crate, with the
+  snippet below. It runs the same on both host profiles (`find -printf` is
+  GNU-only), and it reads both build-dir layouts.
+
+Cargo 1.100 changed where intermediate artifacts live. Before it, every
+unit's output went into one flat `target/debug/deps/`, so copies showed up as
+`libfoo-<hash>.rlib` files side by side. From 1.100, each unit gets its own
+`target/debug/build/<package>/<unit-hash>/` directory, so copies are
+sibling hash directories. The layout is not a stable interface: if neither
+shape matches, report the sizes alone and say the stale share was
+unavailable.
+
+```bash
+python3 - target/debug <<'EOF'
+import os, re, sys, time, collections
+HASH = re.compile(r'[0-9a-f]{16}$').match   # a unit directory in the 1.100 layout
+root = sys.argv[1]
+cut = time.time() - 7 * 86400
+stale = 0
+for dirpath, _, files in os.walk(root):
+    for f in files:
+        st = os.lstat(os.path.join(dirpath, f))
+        if st.st_mtime < cut:
+            stale += st.st_size
+copies = collections.Counter()
+if os.path.isdir(os.path.join(root, 'deps')):           # cargo < 1.100
+    for f in os.listdir(os.path.join(root, 'deps')):
+        if f.endswith('.rlib'):
+            copies[f.rsplit('-', 1)[0]] += 1
+build = os.path.join(root, 'build')
+if os.path.isdir(build):                                 # cargo >= 1.100
+    for pkg in os.listdir(build):
+        p = os.path.join(build, pkg)
+        if os.path.isdir(p):
+            copies[pkg] += sum(1 for h in os.listdir(p) if HASH(h))
+print(f'stale_bytes {stale}')
+for name, n in copies.most_common(5):
+    print(f'{n:4d}  {name}')
+EOF
+```
+
+In the 1.100 layout a package's directory also holds its build-script
+compile and run units, so a count of three for one crate is one
+configuration, not three copies. Compare counts between crates rather than
+reading one as a copy count.
 
 A large target directory that is mostly **fresh** is evidence for PROF-3 or
 TGT-1. Say so, and point to `--measure-cold`.
@@ -430,15 +481,25 @@ the evidence.
 
 ### DEP-2 — Unused dependencies
 
-**Signal**: `cargo machete` or `cargo shear` reports a dependency. Use
-whichever is installed, and **do not install either**. If neither is present,
-say in the report that DEP-2 was skipped and why.
+**Signal**: on cargo 1.100 and newer, a `cargo::unused_dependencies` warning
+(a `warning: unused dependency` line naming the crate) in the warm build's
+stderr. Cargo
+stabilized its own lint system in 1.100 with this lint at `warn` by default,
+and it replays the warning on a no-op build, so the survey gets it for free.
+If the workspace sets the lint to `allow` in `[lints.cargo]`, that is a
+decision: report it and do not fall back to another tool.
+
+On an older toolchain, use `cargo machete` or `cargo shear`, whichever is
+installed, and **do not install either**. If neither is present, say in the
+report that DEP-2 was skipped and why.
 
 **Why it costs**: the crate compiles, often along with its own dependencies,
 and nothing uses it.
 
-**Verify before filing**: both tools give false positives for crates used only
-through macros, only in `build.rs`, or only to enable a feature. `rg` for the
+**Verify before filing**: every source gives false positives for crates used
+only through macros, only in `build.rs`, or only to enable a feature, and the
+Cargo lint deliberately stays quiet on some of these, so its silence is not
+proof either. `rg` for the
 crate name, with `-` turned into `_`, across the member's sources before
 filing.
 
@@ -499,10 +560,21 @@ uncacheable by design, and an `incremental` count in the `not_cached` delta conf
 When incremental is off (on the eval machine, `CARGO_INCREMENTAL=0` from the
 environment), it is not the cause: look at `basedirs` and the `jobs` cap instead.
 
+**Worktrees.** sccache keys on absolute paths unless `basedirs` strips them.
+Read `git worktree list` in Step 3. With more than one entry (the wave runners make one per
+wave) and an empty `basedirs`, each worktree compiles its own copy of every
+crate. sccache 0.20 added `SCCACHE_BASEDIRS` support for Rust. Setting it is
+user-level configuration, so it goes in the report next to ENV-2, not in the
+task.
+
 **Class**: **trade-off**. `CARGO_INCREMENTAL=0` lets sccache cache workspace
 crates, but local edit-and-compile cycles get slower. The usual answer is to
-turn incremental off in CI and leave it on locally, and that answer goes in a
-CI file, which `--apply` does not edit. A comment in the repo's cargo config
+turn incremental off in CI and leave it on locally. Since cargo 1.99, Cargo
+does that by itself: incremental is off by default when the `CI` environment
+variable is set. On 1.99 and newer, the CI half of the recommendation is only
+needed when CI forces incremental back on (`CARGO_INCREMENTAL=1`, or
+`incremental = true` in a profile it builds), or runs an older toolchain. Any
+such change goes in a CI file, which `--apply` does not edit. A comment in the repo's cargo config
 claiming sccache makes incremental unnecessary is the usual sign (event0's
 `.cargo/config.toml`). Quote it in the task.
 
@@ -513,7 +585,11 @@ They are **printed in the report and never filed**: a task would make every
 contributor's backlog carry one machine's setup. They are still checked before
 any timing, because they invalidate timings.
 
-### ENV-1 — `/tmp` or `TMPDIR` on a small tmpfs
+### ENV-1 — `/tmp` or `TMPDIR` on a small tmpfs (`linux`)
+
+On the `macos` profile `/tmp` is on APFS and this check does not run. Its
+counterpart there is a target directory on a RAM disk or a synced folder
+([hosts.md](hosts.md#macos)).
 
 **Signal**: `ops about machine --json` reports `tmpdir.tmpfs: true` with
 `totalBytes` smaller than a cold build's target directory, or
@@ -536,20 +612,60 @@ The size to compare against is a *fresh* build, not the accumulated
 ### ENV-2 — User-level cargo configuration shapes every timing
 
 **Signal**: in `ops about machine --json`, a `cargo.jobs`, `cargo.rustcWrapper`,
-`cargo.targetDir`, `cargo.linker` or `cargo.rustflags` whose `source` is a
-user-level config (`~/.cargo/config.toml`, or a `.cargo/config.toml` above the
+`cargo.targetDir`, `cargo.linker`, `cargo.rustflags` or `cargo.incremental`
+whose `source` is a user-level config (`~/.cargo/config.toml`, or a `.cargo/config.toml` above the
 repo) or the environment (`env:…`), not the repository's own config.
 
 **Why it matters**: a `jobs = 2` cap on a 16-core machine makes every timing in
-the report measure the cap, not the workspace. Record these settings with each
-timing. Do not measure against a cap without saying so.
+the report measure the cap, not the workspace. A global `CARGO_INCREMENTAL=0`
+turns incremental off for every workspace on the machine: it buys sccache hits
+at the cost of every edit-and-compile cycle, which is CACHE-1's trade-off
+decided once for all repositories. Record these settings with each timing. Do
+not measure against a cap without saying so.
+
+### ENV-3 — XProtect scans every build script and test binary (`macos`)
+
+**Signal**: on the `macos` profile, the catch-up `--timings` report shows
+`run-custom-build` units (target `build-script (run)`) taking a second or more
+for build scripts that do almost nothing, on a machine that is not loaded. With
+no catch-up compile there is nothing to read: report ENV-3 as not evaluated and
+print the remedy anyway, because the survey cannot read the setting itself.
+
+**Why it matters**: macOS's XProtect scans each new or changed executable the
+first time it runs. A Rust build runs dozens of freshly linked build scripts,
+and a test run launches freshly linked test binaries. Nicholas Nethercote
+measured trivial build scripts taking close to four seconds, and the nextest
+documentation describes the same cost for test binaries. Every timing on an
+affected Mac includes it.
+
+**Remedy, for the report**: add the terminal (and any multiplexer, tmux or
+zellij, because exemptions pass only to child processes) under System Settings
+→ Privacy & Security → Developer Tools. `sudo spctl developer-mode
+enable-terminal` makes the Developer Tools list appear. Restart the terminal
+afterwards. This lowers a protection, so say that it is the user's call, and
+that it fits only a machine whose toolchain and dependencies they trust.
+
+The source is outside this catalog's three workspaces. It stays report-only,
+like every ENV check, until a survey on one of them confirms the cost.
 
 ## Not findings
 
 - **The linker.** Since Rust 1.90, `x86_64-unknown-linux-gnu` links with
-  `rust-lld` by default. Do not recommend mold or lld on that target unless a
-  `--timings` report shows link time dominating. If the user has configured
-  mold on purpose, leave it alone.
+  `rust-lld` by default. Do not recommend mold, wild or lld on that target
+  unless a measurement shows link time dominating (the `--timings` report has
+  no link section, so that takes a timed relink). If the user has configured
+  mold on purpose, leave it alone. On `macos`, never recommend another linker
+  ([hosts.md](hosts.md#what-each-profile-decides)). Either way the linker is
+  per-machine configuration, never a repository task.
+- **Nightly-only speedups.** The Cranelift backend, the parallel frontend
+  (`-Zthreads`, default on nightly since 2026-11-14 but not on stable),
+  `resolver.feature-unification` and `hints.mostly-unused` all need a nightly
+  toolchain or an unstable flag. Do not file them against a stable workspace.
+  The report may mention them in one line when the timings show the phase they
+  speed up.
+- **The compiler cache itself.** Switching from sccache to another cache, such
+  as kache for hardlinked cross-worktree reuse, is a machine choice. Report
+  CACHE-1's numbers, and leave the tool alone.
 - **`incremental = true` restated in a profile.** It is the default for `dev`
   and `test`, so the line changes nothing. It only matters as evidence for
   CACHE-1.
