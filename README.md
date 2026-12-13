@@ -8,7 +8,7 @@ A monorepo of AI tooling: [Agent Skills](https://agentskills.io/specification) g
 
 | Plugin | Path | Contents |
 |--------|------|----------|
-| **dev** | [`plugins/dev`](plugins/dev) | Rust and frontend development: code review, review-wave orchestration, Clippy and build-cost surveys, new Rust web app repos, commit scripting. The skills below |
+| **dev** | [`plugins/dev`](plugins/dev) | Rust and frontend development: code review, review-wave orchestration, comment cleanup, Clippy and build-cost surveys, new Rust web app repos, commit scripting. The skills below |
 | **product** | [`plugins/product`](plugins/product) | Product and market research: product, vendor, license and business-model research. The skill below |
 
 ### dev skills
@@ -23,6 +23,7 @@ A monorepo of AI tooling: [Agent Skills](https://agentskills.io/specification) g
 | **code-review-run-wave** | Run one planned wave in an isolated git worktree: apply fixes, QA, merge, close. |
 | **code-review-run-waves** | Run every open wave concurrently (one worktree each); land merges one at a time via a shared lock. |
 | **coderabbit-fix-loop** | Run `coderabbit review --agent`, fix the findings worth fixing, gate and commit the round locally, and review again until a round brings nothing new worth fixing or the round cap hits. Declined findings are kept with a reason so later rounds skip them. Never pushes. |
+| **comment-cleanup** | Measure a repo's comment ratio (Rust split into `//`, `///`, `//!`), adopt a comment policy, clean comments in manifests, scripts, CI and configs directly on a branch (comments only, proven by a diff check), and file one backlog task per ~2k source comment lines for the review waves. Never commits. The same policy governs comments the review skills write in guardrail mode. |
 | **commit-script** | Analyze git state and generate a script that stages grouped files into conventional commits — optionally on a topic branch that ends in a `gh` pull request. |
 | **rust-make-build-fast** | Survey a clean Rust checkout's build cost: profiles, gates, nextest, target directories, duplicate and unused dependencies, sccache hit rate. File one `build-fast` backlog task per finding with its measured cost, the date and machine load, classified `safe` or `trade-off`. Picks a `linux` or `macos` host profile at preflight. Cold builds only with `--measure-cold`; with `--apply`, write the safe fixes (never the trade-offs). |
 | **rust-make-clippy-pedantic** | Lint a clean Rust checkout at pedantic strength via flags and a scratch `clippy.toml` only, file one `pedantic`-labelled backlog task per warning — generated files and out-of-tree warnings dropped, the policy's four in-tests lints exempt in test code, high-volume lints aggregated per crate — estimate the cleanup, and show (or with `--apply`, write) the matching `Cargo.toml` / `clippy.toml` lint policy. |
