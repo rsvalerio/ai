@@ -33,7 +33,7 @@ The profile goes in the timing record and in the first line of the report.
 | Aspect | `linux` | `macos` |
 |--------|---------|---------|
 | Cold base (`COLD_BASE`) | `${XDG_CACHE_HOME:-$HOME/.cache}/rust-make-build-fast` | `$HOME/Library/Caches/rust-make-build-fast` |
-| ENV checks | ENV-1, ENV-2 | ENV-2, ENV-3 |
+| ENV checks | ENV-1, ENV-2, ENV-4 | ENV-2, ENV-3, ENV-4 |
 | Default linker (host target) | `rust-lld` on `x86_64-unknown-linux-gnu` since Rust 1.90; the system `cc` → `ld.bfd` on every other Linux target | Apple's `ld` (ld-prime since Xcode 15) through `cc` |
 | Linker advice | See [Not findings](checks.md#not-findings) | Never recommend `lld`, `mold` or `sold`. Chromium measured ld-prime faster than `lld` for local macOS builds, so there is nothing to gain |
 | Debuginfo default in `dev` | `split-debuginfo = "off"`: debuginfo goes into every object and through the linker | `split-debuginfo = "unpacked"`: debuginfo stays in the objects and the linker skips it |

@@ -648,12 +648,29 @@ that it fits only a machine whose toolchain and dependencies they trust.
 The source is outside this catalog's three workspaces. It stays report-only,
 like every ENV check, until a survey on one of them confirms the cost.
 
+### ENV-4 — Another process holds the `target/` lock
+
+**Signal**: `Blocking waiting for file lock on artifact directory` (cargo
+1.100's wording) in the warm build's stderr. The usual holder on a developer's
+machine is rust-analyzer, which runs `cargo check --workspace --all-targets`
+on save and builds proc macros and build scripts in the same `target/`.
+
+**Why it matters**: the wait sits inside the wall time of every timing taken
+while the lock is held, on either host profile. Step 2's process check should
+already have seen the other cargo and marked the timing **loaded**.
+
+**Remedy, for the report**: `rust-analyzer.cargo.targetDir: true` gives the
+editor a subdirectory of `target/`. The editor's artifacts are then built
+twice, once per directory, and the setting is the user's, so it is never
+filed.
+
 ## Not findings
 
 - **The linker.** Since Rust 1.90, `x86_64-unknown-linux-gnu` links with
   `rust-lld` by default. Do not recommend mold, wild or lld on that target
   unless a measurement shows link time dominating (the `--timings` report has
-  no link section, so that takes a timed relink). If the user has configured
+  no link section, so that takes a
+  [timed link](measurement.md#link-time)). If the user has configured
   mold on purpose, leave it alone. On `macos`, never recommend another linker
   ([hosts.md](hosts.md#what-each-profile-decides)). Either way the linker is
   per-machine configuration, never a repository task.
