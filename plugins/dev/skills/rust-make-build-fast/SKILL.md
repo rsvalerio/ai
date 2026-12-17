@@ -204,7 +204,7 @@ For each check that fired, fill in:
 
 Drop differences below the noise floor in
 [measurement.md](references/measurement.md#noise): under 10% or under two
-seconds. They are not findings.
+seconds.
 
 ### Step 7 — Deduplicate, then file one task per finding
 
@@ -357,6 +357,7 @@ it, not the priority.
 | `linux`: `ops about machine` reports `tmpdir.tmpfs` or `targetDir.tmpfs` | ENV-1 (report-only) |
 | `jobs`, wrapper, linker, rustflags or incremental from user-level config or the environment | ENV-2 (report-only) |
 | `macos`: build-script runs slow on a quiet machine | ENV-3 (report-only) |
+| `Blocking waiting for file lock` | ENV-4 (report-only) |
 
 ## Concurrency
 

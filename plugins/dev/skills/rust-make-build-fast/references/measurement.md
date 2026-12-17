@@ -84,7 +84,17 @@ with `--timings` added, **twice**:
 2. The **no-op** run should finish in a second or two. If it rebuilds
    anything, something invalidates the build on every run: a build script
    without `rerun-if-changed`, a generated file, or an environment variable.
-   Report that.
+   Report that, with the cause. Run the same command once more with `-vv`
+   added, and read the `Dirty <crate> v<version> (<path>): <reason>` lines
+   from stderr. `-vv` changes no fingerprint.
+
+   | Reason on the `Dirty` line | Cause |
+   |---------------------------|-------|
+   | `the env variable X changed` | Invocations that share `target/` run with different environments: a gate step's `env`, an editor's check against a terminal build |
+   | `the file … has changed` | A generated file, or a build script that watches one |
+   | `the dependency … was rebuilt` | Nothing of its own. Follow that crate to the first one whose reason is a row above |
+
+   On an older cargo the line names the unit without a reason.
 
 **If the catch-up run compiles nothing** (0 dirty units, which is normal for a
 checkout someone built recently), no unit has a timing. Since cargo 1.99 the
@@ -118,13 +128,31 @@ can use are:
 - `target`, a display string with quotes and a `(test)` suffix, such as
   `ops_core "lib" (test)`. Strip it before printing.
 - `sections`, which is `null` for most units and otherwise holds only
-  `frontend` and `codegen`. **There is no link section**, so link time cannot
-  be read from this report.
+  `frontend` and `codegen`. **There is no link section**: [Link time](#link-time)
+  takes it from rustc instead.
 
 `mode` is always `todo` or `run-custom-build`, so it is useless. The format is
 internal to Cargo. If the regex stops matching after a toolchain upgrade,
 report the wall times alone and say the per-unit breakdown was unavailable.
 Do not guess.
+
+### Link time
+
+The `--timings` report cannot separate linking from codegen. When the report
+is about to say something about the linker
+([Not findings](checks.md#not-findings)), take the linker's share from rustc's
+own pass timings for one final unit:
+
+```bash
+RUSTC_BOOTSTRAP=1 cargo rustc --bin <name> --locked -- -Ztime-passes 2>&1 \
+  | rg '^time:.*\s(run_linker|total)$'
+```
+
+`-Z` flags need nightly. `RUSTC_BOOTSTRAP=1` keeps the user's stable toolchain;
+`cargo +nightly` would rebuild every unit under another compiler. The command
+recompiles that one unit into the project's `target/` and leaves the others
+fresh, and the next ordinary build compiles it once more. `run_linker`
+against `total` is the linker's share of that unit.
 
 ### Ping-pong probe
 
