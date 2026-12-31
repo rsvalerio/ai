@@ -429,12 +429,14 @@ TGT-1. Say so, and point to `--measure-cold`.
 
 **Signal**: the no-op run and the `-vv` run after it both rebuild something
 ([warm build](measurement.md#warm-build)). The subject is the first crate whose
-`Dirty` reason is its own.
+`Dirty` reason is its own. With no reason printed (older cargo), report it and
+do not file.
 
 **Why it costs**: that crate and its dependents recompile on every build.
 
-**Default mode**: cost is the no-op run's wall time. If another process builds
-in the same `target/`, it is ENV-4 instead.
+**Default mode**: cost is the summed unit durations in the no-op run's
+`--timings` report, not its wall time, which includes Cargo's own startup.
+Another build running marks the timing **loaded**; it does not excuse the finding.
 
 **Class**: **safe**, and manual: write generated files to `OUT_DIR`, fix a
 `rerun-if-changed` path that does not exist (`.git/HEAD` in a git worktree,
@@ -442,24 +444,14 @@ where `.git` is a file), or align the environments.
 
 ### DIRTY-2 — Build script without rerun rules
 
-**Signal**: a member's build script emits no `rerun-if-*` line. List them:
-
-```bash
-cargo metadata --locked --no-deps --format-version 1 \
-  | jq -r '.packages[].targets[] | select(.kind | index("custom-build")) | .src_path'
-rg --files-without-match 'rerun-if-' <those paths>
-```
-
-A helper crate may emit the rules, so check the script's newest captured output
-under `target/debug/build/`: `<package>/<hash>/run/stdout`, or
-`<package>-<hash>/output` before cargo 1.100.
+**Signal**: a member's build script emits no `rerun-if-*` line, by the
+[build-script probe](measurement.md#build-script-probe).
 
 **Why it costs**: a change to **any** file in the package, a README or a test
 included, reruns the script and recompiles the crate and its dependents.
 
-**Default mode**: cost is the `build-script (run)` unit plus the crate's own,
-from any `--timings` report this run produced. File only a measured cost above
-the [noise](measurement.md#noise) floor; otherwise list the script in the
+**Default mode**: cost is the probe's upper bound per non-source edit. File only
+above the [noise](measurement.md#noise) floor; otherwise list the script in the
 report. No catalog workspace has paid for this yet. Severity: the "push" row.
 
 **Class**: **safe**, and manual: one `rerun-if-changed` per input and one

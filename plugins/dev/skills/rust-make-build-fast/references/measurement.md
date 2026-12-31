@@ -66,7 +66,7 @@ than 30 minutes under load, and a survey nobody can afford to run gets skipped.
 | Disk | `du -sh target`, then `du -sh target/*/` separately, `targetDir.availableBytes`, the stale share (TGT-2) | TGT-2 (report-only) |
 | Cache | The `sccache` object of `ops about machine --json`, before and after the warm build | CACHE-1 |
 | Warm build | See below | PROF-4, GATE-3, DIRTY-1 |
-| Build scripts | `cargo metadata --no-deps`, then `rg` for rerun rules ([DIRTY-2](checks.md#dirty-2--build-script-without-rerun-rules)) | DIRTY-2 |
+| Build scripts | See below | DIRTY-2 |
 | Ping-pong | See below | TGT-1, GATE-3 |
 
 ### Warm build
@@ -101,9 +101,8 @@ with `--timings` added, **twice**:
    On an older cargo the line names the unit without a reason.
 
    A clean no-op does not clear a build script that has no rerun rules: it
-   reruns only after a file in its package changes. That is
-   [DIRTY-2](checks.md#dirty-2--build-script-without-rerun-rules), found by
-   reading the script.
+   reruns only after a file in its package changes. The
+   [build-script probe](#build-script-probe) finds those.
 
 **If the catch-up run compiles nothing** (0 dirty units, which is normal for a
 checkout someone built recently), no unit has a timing. Since cargo 1.99 the
@@ -162,6 +161,35 @@ RUSTC_BOOTSTRAP=1 cargo rustc --bin <name> --locked -- -Ztime-passes 2>&1 \
 recompiles that one unit into the project's `target/` and leaves the others
 fresh, and the next ordinary build compiles it once more. `run_linker`
 against `total` is the linker's share of that unit.
+
+### Build-script probe
+
+For DIRTY-2, after the warm build. List the members' build scripts; with none,
+stop here:
+
+```bash
+cargo metadata --locked --no-deps --format-version 1 \
+  | jq -r '.packages[] | .name as $p | .targets[] | select(.kind | index("custom-build")) | "\($p) \(.src_path)"'
+```
+
+Judge each script by what it **printed**, not by its source: a helper crate can
+emit the rules, and a comment or an inactive branch can mention them. Its output
+is under `<target dir>/<profile dir>/build/`, with the target directory from
+`ops about machine`, the profile the warm build used, and a `<triple>/` level
+before the profile when the build passed `--target`:
+
+- cargo 1.100 and newer: `<package>/<hash>/run/stdout`
+- older: `<package>-<hash>/output`
+
+Any `cargo:rerun-if-` or `cargo::rerun-if-` line clears that script. Several
+hashes are several configurations or stale builds. If they disagree and the warm
+build did not just run the script, report it as undecided and do not file. With no
+output, read the source and report the script without filing.
+
+The cost is the `build-script (run)` unit plus the crate's own unit, from a
+`--timings` report this run produced. Call it an **upper bound per non-source
+edit**: those units also run when a source file changes, which rerun rules do not
+save, and a cold unit takes longer than an incremental one.
 
 ### Ping-pong probe
 
