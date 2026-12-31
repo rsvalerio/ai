@@ -65,7 +65,8 @@ than 30 minutes under load, and a survey nobody can afford to run gets skipped.
 | Unused deps | `cargo machete` or `cargo shear`, if installed | DEP-2 |
 | Disk | `du -sh target`, then `du -sh target/*/` separately, `targetDir.availableBytes`, the stale share (TGT-2) | TGT-2 (report-only) |
 | Cache | The `sccache` object of `ops about machine --json`, before and after the warm build | CACHE-1 |
-| Warm build | See below | PROF-4, GATE-3, no-op rebuild |
+| Warm build | See below | PROF-4, GATE-3, DIRTY-1 |
+| Build scripts | See below | DIRTY-2 |
 | Ping-pong | See below | TGT-1, GATE-3 |
 
 ### Warm build
@@ -82,19 +83,26 @@ with `--timings` added, **twice**:
    units, and that number describes when someone last built, not the
    workspace.
 2. The **no-op** run should finish in a second or two. If it rebuilds
-   anything, something invalidates the build on every run: a build script
-   without `rerun-if-changed`, a generated file, or an environment variable.
-   Report that, with the cause. Run the same command once more with `-vv`
-   added, and read the `Dirty <crate> v<version> (<path>): <reason>` lines
-   from stderr. `-vv` changes no fingerprint.
+   anything, run the same command once more with `-vv` added, and read the
+   `Dirty <crate> v<version> (<path>): <reason>` lines from stderr. `-vv`
+   changes no fingerprint. Still dirty on that third run means something
+   invalidates the build every time:
+   [DIRTY-1](checks.md#dirty-1--the-no-op-build-is-not-a-no-op). Clean means a
+   one-off, which is not a finding.
 
    | Reason on the `Dirty` line | Cause |
    |---------------------------|-------|
    | `the env variable X changed` | Invocations that share `target/` run with different environments: a gate step's `env`, an editor's check against a terminal build |
-   | `the file … has changed` | A generated file, or a build script that watches one |
+   | `the file … has changed` | A generated file, or a build script that watches a file it writes |
+   | `the file … is missing` | A `rerun-if-changed` path that does not exist. Cargo reruns the script on every build |
+   | `the precalculated components changed` | A build script with no rerun rules, in a package where some file changed. On a no-op build, usually the script itself writing into the package instead of `OUT_DIR` |
    | `the dependency … was rebuilt` | Nothing of its own. Follow that crate to the first one whose reason is a row above |
 
    On an older cargo the line names the unit without a reason.
+
+   A clean no-op does not clear a build script that has no rerun rules: it
+   reruns only after a file in its package changes. The
+   [build-script probe](#build-script-probe) finds those.
 
 **If the catch-up run compiles nothing** (0 dirty units, which is normal for a
 checkout someone built recently), no unit has a timing. Since cargo 1.99 the
@@ -108,23 +116,28 @@ left in `target/cargo-timings/` as this run's measurement either: it was taken
 at another commit, under another load. You may mention it in the report with
 its own timestamp and dirty-unit count, labelled as historical.
 
-When the catch-up did compile something, read the per-unit timings from its
-report. The HTML embeds them as a JSON array:
+When a run compiled something, read the per-unit timings from **its own**
+report: the path on that run's `Timing report saved to` line. The newest file in
+`target/cargo-timings/` may belong to a later run or another build. The HTML
+embeds the units as a JSON array:
 
 ```bash
-python3 - "$(ls -t target/cargo-timings/cargo-timing-*.html | head -1)" <<'EOF'
+python3 - "<the saved report path>" <<'EOF'
 import json, re, sys
 html = open(sys.argv[1]).read()
 units = json.loads(re.search(r'const UNIT_DATA = (\[.*?\]);\n', html, re.S).group(1))
 for u in sorted(units, key=lambda u: -u["duration"])[:15]:
     print(f'{u["duration"]:7.1f}s  {u["name"]} {u["version"]} {u["target"].strip()}')
+ran = [u for u in units if u["duration"] > 0]
+if ran:
+    print(f'span {max(u["start"] + u["duration"] for u in ran) - min(u["start"] for u in ran):.1f}s')
 EOF
 ```
 
 As of cargo 1.100 (checked 2026-12-13, regex above unchanged), the fields you
 can use are:
 
-- `name`, `version` and `duration` in seconds.
+- `name`, `version`, and `start` and `duration` in seconds.
 - `target`, a display string with quotes and a `(test)` suffix, such as
   `ops_core "lib" (test)`. Strip it before printing.
 - `sections`, which is `null` for most units and otherwise holds only
@@ -153,6 +166,37 @@ RUSTC_BOOTSTRAP=1 cargo rustc --bin <name> --locked -- -Ztime-passes 2>&1 \
 recompiles that one unit into the project's `target/` and leaves the others
 fresh, and the next ordinary build compiles it once more. `run_linker`
 against `total` is the linker's share of that unit.
+
+### Build-script probe
+
+For DIRTY-2, after the warm build. List the members' build scripts; with none,
+stop here:
+
+```bash
+cargo metadata --locked --no-deps --format-version 1 \
+  | jq -r '.packages[] | .name as $p | .targets[] | select(.kind | index("custom-build")) | "\($p) \(.src_path)"'
+```
+
+Judge each script by what it **printed**, not by its source: a helper crate can
+emit the rules, and a comment or an inactive branch can mention them. Its output
+is under `<target dir>/<profile dir>/build/`, with the target directory from
+`ops about machine`. The profile directory is `debug` for `dev` and `test`,
+`release` for `release` and `bench`, and the profile's name for a custom one. A
+`<triple>/` level comes before it when the build passed `--target`:
+
+- cargo 1.100 and newer: `<package>/<hash>/run/stdout`
+- older: `<package>-<hash>/output`
+
+Any `cargo:rerun-if-` or `cargo::rerun-if-` line clears that script. Several
+hashes are several configurations or stale builds. If they disagree and the warm
+build did not just run the script, report it as undecided and do not file. An
+**empty** file means the script printed no rules, so DIRTY-2 fires. Only when the
+file is **missing** read the source instead, and report without filing.
+
+The cost is the `build-script (run)` unit plus the crate's own unit, from a
+`--timings` report this run produced. Call it an **upper bound per non-source
+edit**: those units also run when a source file changes, which rerun rules do not
+save, and a cold unit takes longer than an incremental one.
 
 ### Ping-pong probe
 

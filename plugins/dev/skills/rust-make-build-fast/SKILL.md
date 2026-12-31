@@ -10,8 +10,7 @@ license: Apache-2.0
 Survey a Rust workspace's build cost and file what it finds. Every finding is
 backed by a **measurement**: a number, the date it was taken, and what the
 machine was doing at the time. The output is one backlog task per finding,
-each classified **safe** or **trade-off**, plus a report. With `--apply`, the
-run also writes the safe fixes. Trade-offs are never applied.
+each classified **safe** or **trade-off**, plus a report.
 
 This is `rust-make-clippy-pedantic`'s shape applied to build time, with two
 differences. **Findings are measurements**: a setting costs *some* seconds on
@@ -137,6 +136,7 @@ This step only reads files and runs commands that do not build:
 - `ops about dependencies --duplicates --json` (DEP-1), and the transitive
   dependency count from `cargo metadata --locked --format-version 1` (PROF-1).
   `ops about dependencies` lists direct dependencies only
+- Rerun rules in member build scripts (DIRTY-2)
 - Before cargo 1.100, `cargo machete` or `cargo shear` if installed (DEP-2)
 - `du` of `target/` and its subdirectories, `targetDir.availableBytes`, and its
   stale share (TGT-2, report-only)
@@ -262,7 +262,7 @@ Non-negotiables:
 
 - **Labels**: every task carries `build-fast`, exactly one of `safe` or
   `trade-off`, and its category in lower case (`prof`, `test`, `gate`, `tgt`,
-  `dep`, `cache`). Add `needs-measurement` to a trade-off with an unmeasured
+  `dirty`, `dep`, `cache`). Add `needs-measurement` to a trade-off with an unmeasured
   side.
 - **`--modified-file`**: at least one, repo-root-relative, naming the file the
   fix edits (`Cargo.toml`, `Cargo.lock` for DEP-1, `.ops.toml`,
@@ -311,6 +311,7 @@ compare with the recorded cost, report the files touched. Commit nothing.
 | `BF-TEST-<n>` | Test runner and doctest handling |
 | `BF-GATE-<n>` | How gates are composed and staged |
 | `BF-TGT-<n>` | Target directory sharing. TGT-2, the size of `target/`, is report-only |
+| `BF-DIRTY-<n>` | Needless rebuilds |
 | `BF-DEP-<n>` | Dependency graph: duplicates, unused crates |
 | `BF-CACHE-<n>` | Compiler cache effectiveness |
 | `ENV-<n>` | The machine, not the repository. Report-only, never filed, per host profile |
@@ -351,6 +352,8 @@ it, not the priority.
 | A different feature or profile fingerprint in the per-edit gate | GATE-3 |
 | Ping-pong probe: A rebuilds after B | TGT-1 |
 | `target/` > 20 GB, or > 30% of free space | TGT-2 (report-only) |
+| The no-op build rebuilds twice in a row | DIRTY-1 |
+| A member `build.rs` that emits no `rerun-if-*` | DIRTY-2 |
 | `ops about dependencies --duplicates`: an entry with `updateRemovesDuplicate: true` | DEP-1 |
 | `cargo::unused_dependencies` (cargo ≥ 1.100) or `cargo machete` / `cargo shear`, confirmed by `rg` | DEP-2 |
 | sccache wrapper, Rust hit rate < 50% over ≥ 20 compilations | CACHE-1 (trade-off) |
@@ -365,8 +368,6 @@ it, not the priority.
   and every number both record is then **loaded**.
 - The warm builds take the project's `target/` lock, so a developer building
   in the same checkout and the survey wait on each other.
-- Filing is idempotent: `--unless-exists` is checked under the backlog's
-  allocation lock.
 
 ## References
 
@@ -374,6 +375,4 @@ it, not the priority.
 - [Measurement method](references/measurement.md) — the timing record, warm and cold measurements, the ping-pong probe, noise
 - [Host profiles](references/hosts.md) — `linux` and `macos`: paths, ENV checks, linker facts, portable commands
 - [Apply templates](references/apply-templates.md) — what `--apply` writes to `Cargo.toml`, `.ops.toml` and `.config/nextest.toml`, and how each write is verified
-- [OpenAI agent metadata](assets/openai.yaml) — optional agent configuration for compatible runtimes
-- `rust-make-clippy-pedantic` — the sibling this skill is modelled on
-- `code-review-triage` — groups the `Triage` tasks this skill files into waves
+- [OpenAI agent metadata](assets/openai.yaml) — optional agent configuration

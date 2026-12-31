@@ -423,6 +423,42 @@ reading one as a copy count.
 A large target directory that is mostly **fresh** is evidence for PROF-3 or
 TGT-1. Say so, and point to `--measure-cold`.
 
+## Needless rebuilds — `DIRTY`
+
+### DIRTY-1 — The no-op build is not a no-op
+
+**Signal**: the no-op run and the `-vv` run after it both rebuild something
+([warm build](measurement.md#warm-build)). The subject is the first crate whose
+`Dirty` reason is its own. With no reason printed (older cargo), report it and
+do not file.
+
+**Why it costs**: that crate and its dependents recompile on every build.
+
+**Default mode**: cost is the span from the first unit's `start` to the last
+unit's end in the no-op run's own `--timings` report. Wall time adds Cargo's
+startup, and summed durations count parallel units twice.
+Another build running marks the timing **loaded**; it does not excuse the finding.
+
+**Class**: **safe**, and manual: write generated files to `OUT_DIR`, fix a
+`rerun-if-changed` path that does not exist (`.git/HEAD` in a git worktree,
+where `.git` is a file), or align the environments.
+
+### DIRTY-2 — Build script without rerun rules
+
+**Signal**: a member's build script emits no `rerun-if-*` line, by the
+[build-script probe](measurement.md#build-script-probe).
+
+**Why it costs**: a change to **any** file in the package, a README or a test
+included, reruns the script and recompiles the crate and its dependents.
+
+**Default mode**: cost is the probe's upper bound per non-source edit. File only
+above the [noise](measurement.md#noise) floor; otherwise list the script in the
+report. No catalog workspace has paid for this yet. Severity: the "push" row.
+
+**Class**: **safe**, and manual: one `rerun-if-changed` per input and one
+`rerun-if-env-changed` per variable. A missed input means stale output, so the
+task lists every input found. With no inputs, name only `build.rs`.
+
 ## Dependencies — `DEP`
 
 ### DEP-1 — Duplicate crate versions
@@ -620,8 +656,7 @@ repo) or the environment (`env:…`), not the repository's own config.
 the report measure the cap, not the workspace. A global `CARGO_INCREMENTAL=0`
 turns incremental off for every workspace on the machine: it buys sccache hits
 at the cost of every edit-and-compile cycle, which is CACHE-1's trade-off
-decided once for all repositories. Record these settings with each timing. Do
-not measure against a cap without saying so.
+decided once for all repositories. Record these settings with each timing.
 
 ### ENV-3 — XProtect scans every build script and test binary (`macos`)
 
