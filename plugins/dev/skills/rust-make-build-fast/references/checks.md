@@ -423,6 +423,49 @@ reading one as a copy count.
 A large target directory that is mostly **fresh** is evidence for PROF-3 or
 TGT-1. Say so, and point to `--measure-cold`.
 
+## Needless rebuilds — `DIRTY`
+
+### DIRTY-1 — The no-op build is not a no-op
+
+**Signal**: the no-op run and the `-vv` run after it both rebuild something
+([warm build](measurement.md#warm-build)). The subject is the first crate whose
+`Dirty` reason is its own.
+
+**Why it costs**: that crate and its dependents recompile on every build.
+
+**Default mode**: cost is the no-op run's wall time. If another process builds
+in the same `target/`, it is ENV-4 instead.
+
+**Class**: **safe**, and manual: write generated files to `OUT_DIR`, fix a
+`rerun-if-changed` path that does not exist (`.git/HEAD` in a git worktree,
+where `.git` is a file), or align the environments.
+
+### DIRTY-2 — Build script without rerun rules
+
+**Signal**: a member's build script emits no `rerun-if-*` line. List them:
+
+```bash
+cargo metadata --locked --no-deps --format-version 1 \
+  | jq -r '.packages[].targets[] | select(.kind | index("custom-build")) | .src_path'
+rg --files-without-match 'rerun-if-' <those paths>
+```
+
+A helper crate may emit the rules, so check the script's newest captured output
+under `target/debug/build/`: `<package>/<hash>/run/stdout`, or
+`<package>-<hash>/output` before cargo 1.100.
+
+**Why it costs**: a change to **any** file in the package, a README or a test
+included, reruns the script and recompiles the crate and its dependents.
+
+**Default mode**: cost is the `build-script (run)` unit plus the crate's own,
+from any `--timings` report this run produced. File only a measured cost above
+the [noise](measurement.md#noise) floor; otherwise list the script in the
+report. No catalog workspace has paid for this yet. Severity: the "push" row.
+
+**Class**: **safe**, and manual: one `rerun-if-changed` per input and one
+`rerun-if-env-changed` per variable. A missed input means stale output, so the
+task lists every input found. With no inputs, name only `build.rs`.
+
 ## Dependencies — `DEP`
 
 ### DEP-1 — Duplicate crate versions
@@ -620,8 +663,7 @@ repo) or the environment (`env:…`), not the repository's own config.
 the report measure the cap, not the workspace. A global `CARGO_INCREMENTAL=0`
 turns incremental off for every workspace on the machine: it buys sccache hits
 at the cost of every edit-and-compile cycle, which is CACHE-1's trade-off
-decided once for all repositories. Record these settings with each timing. Do
-not measure against a cap without saying so.
+decided once for all repositories. Record these settings with each timing.
 
 ### ENV-3 — XProtect scans every build script and test binary (`macos`)
 

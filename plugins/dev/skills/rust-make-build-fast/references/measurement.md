@@ -65,7 +65,8 @@ than 30 minutes under load, and a survey nobody can afford to run gets skipped.
 | Unused deps | `cargo machete` or `cargo shear`, if installed | DEP-2 |
 | Disk | `du -sh target`, then `du -sh target/*/` separately, `targetDir.availableBytes`, the stale share (TGT-2) | TGT-2 (report-only) |
 | Cache | The `sccache` object of `ops about machine --json`, before and after the warm build | CACHE-1 |
-| Warm build | See below | PROF-4, GATE-3, no-op rebuild |
+| Warm build | See below | PROF-4, GATE-3, DIRTY-1 |
+| Build scripts | `cargo metadata --no-deps`, then `rg` for rerun rules ([DIRTY-2](checks.md#dirty-2--build-script-without-rerun-rules)) | DIRTY-2 |
 | Ping-pong | See below | TGT-1, GATE-3 |
 
 ### Warm build
@@ -82,19 +83,27 @@ with `--timings` added, **twice**:
    units, and that number describes when someone last built, not the
    workspace.
 2. The **no-op** run should finish in a second or two. If it rebuilds
-   anything, something invalidates the build on every run: a build script
-   without `rerun-if-changed`, a generated file, or an environment variable.
-   Report that, with the cause. Run the same command once more with `-vv`
-   added, and read the `Dirty <crate> v<version> (<path>): <reason>` lines
-   from stderr. `-vv` changes no fingerprint.
+   anything, run the same command once more with `-vv` added, and read the
+   `Dirty <crate> v<version> (<path>): <reason>` lines from stderr. `-vv`
+   changes no fingerprint. Still dirty on that third run means something
+   invalidates the build every time:
+   [DIRTY-1](checks.md#dirty-1--the-no-op-build-is-not-a-no-op). Clean means a
+   one-off, which is not a finding.
 
    | Reason on the `Dirty` line | Cause |
    |---------------------------|-------|
    | `the env variable X changed` | Invocations that share `target/` run with different environments: a gate step's `env`, an editor's check against a terminal build |
-   | `the file … has changed` | A generated file, or a build script that watches one |
+   | `the file … has changed` | A generated file, or a build script that watches a file it writes |
+   | `the file … is missing` | A `rerun-if-changed` path that does not exist. Cargo reruns the script on every build |
+   | `the precalculated components changed` | A build script with no rerun rules, in a package where some file changed. On a no-op build, usually the script itself writing into the package instead of `OUT_DIR` |
    | `the dependency … was rebuilt` | Nothing of its own. Follow that crate to the first one whose reason is a row above |
 
    On an older cargo the line names the unit without a reason.
+
+   A clean no-op does not clear a build script that has no rerun rules: it
+   reruns only after a file in its package changes. That is
+   [DIRTY-2](checks.md#dirty-2--build-script-without-rerun-rules), found by
+   reading the script.
 
 **If the catch-up run compiles nothing** (0 dirty units, which is normal for a
 checkout someone built recently), no unit has a timing. Since cargo 1.99 the

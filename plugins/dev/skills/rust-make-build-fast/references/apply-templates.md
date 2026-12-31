@@ -2,7 +2,7 @@
 
 What `--apply` writes, and how. Only **safe** findings that have a template
 here are applied. Trade-off findings are never applied. Safe findings without a
-template (PROF-5, DEP-1, DEP-2) are manual work and stay as tasks. A
+template (PROF-5, DIRTY-1, DIRTY-2, DEP-1, DEP-2) are manual work and stay as tasks. A
 standalone TEST-2 is a trade-off and is never applied.
 
 Where the values come from. None of them is this skill's own copy:
