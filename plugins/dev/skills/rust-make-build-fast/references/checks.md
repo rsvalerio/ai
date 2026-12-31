@@ -434,8 +434,9 @@ do not file.
 
 **Why it costs**: that crate and its dependents recompile on every build.
 
-**Default mode**: cost is the summed unit durations in the no-op run's
-`--timings` report, not its wall time, which includes Cargo's own startup.
+**Default mode**: cost is the span from the first unit's `start` to the last
+unit's end in the no-op run's own `--timings` report. Wall time adds Cargo's
+startup, and summed durations count parallel units twice.
 Another build running marks the timing **loaded**; it does not excuse the finding.
 
 **Class**: **safe**, and manual: write generated files to `OUT_DIR`, fix a

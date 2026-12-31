@@ -116,23 +116,28 @@ left in `target/cargo-timings/` as this run's measurement either: it was taken
 at another commit, under another load. You may mention it in the report with
 its own timestamp and dirty-unit count, labelled as historical.
 
-When the catch-up did compile something, read the per-unit timings from its
-report. The HTML embeds them as a JSON array:
+When a run compiled something, read the per-unit timings from **its own**
+report: the path on that run's `Timing report saved to` line. The newest file in
+`target/cargo-timings/` may belong to a later run or another build. The HTML
+embeds the units as a JSON array:
 
 ```bash
-python3 - "$(ls -t target/cargo-timings/cargo-timing-*.html | head -1)" <<'EOF'
+python3 - "<the saved report path>" <<'EOF'
 import json, re, sys
 html = open(sys.argv[1]).read()
 units = json.loads(re.search(r'const UNIT_DATA = (\[.*?\]);\n', html, re.S).group(1))
 for u in sorted(units, key=lambda u: -u["duration"])[:15]:
     print(f'{u["duration"]:7.1f}s  {u["name"]} {u["version"]} {u["target"].strip()}')
+ran = [u for u in units if u["duration"] > 0]
+if ran:
+    print(f'span {max(u["start"] + u["duration"] for u in ran) - min(u["start"] for u in ran):.1f}s')
 EOF
 ```
 
 As of cargo 1.100 (checked 2026-12-13, regex above unchanged), the fields you
 can use are:
 
-- `name`, `version` and `duration` in seconds.
+- `name`, `version`, and `start` and `duration` in seconds.
 - `target`, a display string with quotes and a `(test)` suffix, such as
   `ops_core "lib" (test)`. Strip it before printing.
 - `sections`, which is `null` for most units and otherwise holds only
@@ -175,16 +180,18 @@ cargo metadata --locked --no-deps --format-version 1 \
 Judge each script by what it **printed**, not by its source: a helper crate can
 emit the rules, and a comment or an inactive branch can mention them. Its output
 is under `<target dir>/<profile dir>/build/`, with the target directory from
-`ops about machine`, the profile the warm build used, and a `<triple>/` level
-before the profile when the build passed `--target`:
+`ops about machine`. The profile directory is `debug` for `dev` and `test`,
+`release` for `release` and `bench`, and the profile's name for a custom one. A
+`<triple>/` level comes before it when the build passed `--target`:
 
 - cargo 1.100 and newer: `<package>/<hash>/run/stdout`
 - older: `<package>-<hash>/output`
 
 Any `cargo:rerun-if-` or `cargo::rerun-if-` line clears that script. Several
 hashes are several configurations or stale builds. If they disagree and the warm
-build did not just run the script, report it as undecided and do not file. With no
-output, read the source and report the script without filing.
+build did not just run the script, report it as undecided and do not file. An
+**empty** file means the script printed no rules, so DIRTY-2 fires. Only when the
+file is **missing** read the source instead, and report without filing.
 
 The cost is the `build-script (run)` unit plus the crate's own unit, from a
 `--timings` report this run produced. Call it an **upper bound per non-source
